@@ -1,0 +1,416 @@
+/* Main colours and styles used throughout EyeWatt */
+:root {
+    --ink: #14241e;
+    --muted: #66736e;
+    --background: #f3f6f2;
+    --card: #ffffff;
+    --line: #dce5df;
+    --green: #145b43;
+    --dark-green: #0e3f31;
+    --mint: #dff4e9;
+    --lime: #d2ef7d;
+    --danger: #b42318;
+    --shadow: 0 16px 42px rgba(20, 55, 42, 0.08);
+
+    font-family: Inter, Arial, sans-serif;
+    color: var(--ink);
+    background-color: var(--background);
+}
+
+
+/* Apply the correct box size to every element */
+* {
+    box-sizing: border-box;
+}
+
+
+/* Main page */
+body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--background);
+}
+
+
+/* Links */
+a {
+    color: var(--green);
+    text-decoration: none;
+}
+
+
+/* Form elements */
+button,
+input,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+
+/* Reusable card */
+.card {
+    background-color: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+}
+
+
+/* EyeWatt logo */
+.logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+
+    color: var(--ink);
+    font-size: 1.3rem;
+    font-weight: 850;
+    letter-spacing: -0.04em;
+}
+
+.logo span {
+    display: grid;
+    place-items: center;
+
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 50%;
+
+    color: var(--lime);
+    background-color: var(--green);
+}
+
+
+/* Light logo used on the dark navigation bar */
+.logo-light {
+    color: #ffffff;
+}
+
+.logo-light span {
+    color: var(--green);
+    background-color: var(--lime);
+}
+
+
+/* Small heading shown above the main heading */
+.eyebrow {
+    margin: 0 0 0.55rem;
+
+    color: var(--green);
+    font-size: 0.75rem;
+    font-weight: 850;
+    letter-spacing: 0.14em;
+}
+
+
+/* Main button style */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+
+    min-height: 46px;
+    padding: 0.75rem 1.1rem;
+
+    border: none;
+    border-radius: 12px;
+
+    font-weight: 750;
+}
+
+
+/* Green button */
+.btn-primary {
+    color: #ffffff;
+    background-color: var(--green);
+}
+
+.btn-primary:hover {
+    background-color: var(--dark-green);
+}
+
+
+/* White button */
+.btn-secondary {
+    color: var(--ink);
+    background-color: #ffffff;
+    border: 1px solid var(--line);
+}
+
+
+/* Plain button */
+.btn-plain {
+    color: var(--green);
+    background-color: transparent;
+}
+
+
+/* Smaller button */
+.btn.small {
+    min-height: 40px;
+    padding: 0.55rem 0.9rem;
+}
+
+
+/* Form labels */
+label {
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+
+/* Inputs and dropdown menus */
+input,
+select {
+    width: 100%;
+    margin-top: 0.45rem;
+    padding: 0.8rem;
+
+    color: var(--ink);
+    background-color: #fbfcfb;
+
+    border: 1px solid #cdd8d1;
+    border-radius: 11px;
+    outline: none;
+}
+
+
+/* Input selected by the user */
+input:focus,
+select:focus {
+    border-color: #27a874;
+    box-shadow: 0 0 0 3px rgba(39, 168, 116, 0.13);
+}
+
+
+/* Main navigation bar */
+.main-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+
+    display: flex;
+    align-items: center;
+
+    height: 68px;
+    padding: 0 clamp(1rem, 4vw, 3.5rem);
+
+    color: #ffffff;
+    background-color: #10261f;
+}
+
+.main-header .logo {
+    margin-right: 3rem;
+}
+
+
+/* Navigation links */
+.main-nav {
+    display: flex;
+    flex: 1;
+    gap: 0.35rem;
+}
+
+.main-nav a {
+    padding: 0.55rem 0.75rem;
+
+    color: #bdcbc5;
+    border-radius: 9px;
+
+    font-size: 0.88rem;
+}
+
+.main-nav a:hover,
+.main-nav a.active {
+    color: #ffffff;
+    background-color: #244137;
+}
+
+
+/* User information displayed in the navigation bar */
+.user-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+
+    font-size: 0.85rem;
+}
+
+
+/* Circle containing the user's first initial */
+.avatar {
+    display: grid;
+    place-items: center;
+
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+
+    color: var(--green);
+    background-color: var(--lime);
+
+    font-weight: 850;
+}
+
+
+/* Mobile navigation button */
+.menu-button {
+    display: none;
+
+    margin-left: auto;
+
+    color: #ffffff;
+    background-color: transparent;
+    border: none;
+
+    font-size: 1.5rem;
+}
+
+
+/* Main page content */
+.page {
+    width: min(1180px, calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 2.5rem 0 6rem;
+}
+
+
+/* Smaller page used for forms */
+.narrow-page {
+    width: min(900px, calc(100% - 2rem));
+}
+
+
+/* Page heading */
+.page-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+
+    margin-bottom: 1.5rem;
+}
+
+.page-heading h1 {
+    margin: 0.1rem 0;
+
+    font-size: clamp(2rem, 4vw, 3.1rem);
+    letter-spacing: -0.055em;
+}
+
+.page-heading p:not(.eyebrow) {
+    margin: 0.4rem 0;
+    color: var(--muted);
+}
+
+
+/* Step indicator */
+.step-badge {
+    padding: 0.55rem 0.8rem;
+
+    color: var(--green);
+    background-color: var(--mint);
+    border-radius: 99px;
+
+    font-size: 0.8rem;
+    font-weight: 750;
+}
+
+
+/* Temporary notification message */
+.toast {
+    position: fixed;
+    right: 1.2rem;
+    bottom: 1.2rem;
+    z-index: 30;
+
+    padding: 0.9rem 1.1rem;
+
+    color: #ffffff;
+    background-color: #10261f;
+    border-radius: 11px;
+    box-shadow: var(--shadow);
+
+    animation: showToast 3.1s forwards;
+}
+
+
+/* Toast notification animation */
+@keyframes showToast {
+
+    0% {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    10%,
+    85% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    100% {
+        opacity: 0;
+    }
+
+}
+
+
+/* Styles for tablets and smaller screens */
+@media (max-width: 760px) {
+
+    .main-nav {
+        position: absolute;
+        top: 68px;
+        left: 0;
+        right: 0;
+
+        display: none;
+        flex-direction: column;
+
+        padding: 1rem;
+        background-color: #10261f;
+    }
+
+    .main-nav.open {
+        display: flex;
+    }
+
+    .user-chip {
+        display: none;
+    }
+
+    .menu-button {
+        display: block;
+    }
+
+    .page-heading {
+        display: block;
+    }
+
+    .page-heading > .btn,
+    .step-badge {
+        display: inline-flex;
+        margin-top: 0.8rem;
+    }
+
+}
+
+
+/* Styles for mobile phones */
+@media (max-width: 520px) {
+
+    .page {
+        padding-top: 1.5rem;
+    }
+
+    .card {
+        border-radius: 16px;
+    }
+
+}

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Choose Appliances | EyeWatt</title>
+
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
+
+<body data-page="appliances">
+
+    <!-- Navigation bar -->
+    <header id="mainHeader"></header>
+
+    <main class="page">
+
+        <!-- Page heading -->
+        <div class="page-heading">
+
+            <div>
+                <p class="eyebrow">STEP 2 OF 2</p>
+
+                <h1>Choose Your Appliances</h1>
+
+                <p>
+                    Select the appliances you use and adjust their wattage
+                    and normal weekly usage.
+                </p>
+            </div>
+
+            <button
+                type="button"
+                class="btn btn-secondary small"
+                id="customButton">
+                + Add Custom Appliance
+            </button>
+
+        </div>
+
+        <!-- Information about appliance wattage -->
+        <div
+            class="card"
+            style="
+                padding: 1rem 1.2rem;
+                margin-bottom: 1rem;
+                box-shadow: none;
+                background: #f5fcf8;
+            ">
+
+            <strong>
+                Don’t Know Your Appliance Wattage?
+            </strong>
+
+            <p
+                style="
+                    margin: 0.35rem 0 0;
+                    color: #66736e;
+                    line-height: 1.5;
+                ">
+
+                EyeWatt provides a typical estimated wattage for each
+                appliance. You can leave it as it is or change it if you
+                find the correct wattage on the appliance label or in the
+                user manual.
+
+            </p>
+
+        </div>
+
+        <!-- 
+            Appliance category buttons such as Kitchen, Laundry and 
+            Entertainment will be added here using setup.js
+        -->
+        <div class="category-tabs" id="categoryTabs"></div>
+
+        <!-- Appliance cards will be added here using setup.js -->
+        <section class="appliance-grid" id="applianceGrid"></section>
+
+        <!-- Selected appliances summary -->
+        <div class="selection-summary">
+
+            <div>
+                <strong id="selectedCount">
+                    0 Appliances Selected
+                </strong>
+
+                <small id="estimatedUse">
+                    Estimated Usage: 0 kWh per Month
+                </small>
+            </div>
+
+            <a href="dashboard.html" class="btn btn-primary">
+                Finish Setup →
+            </a>
+
+        </div>
+
+    </main>
+
+    <!-- Custom appliance pop-up -->
+    <dialog id="customDialog">
+
+        <form method="dialog" id="customForm" class="dialog-form">
+
+            <div class="dialog-heading">
+
+                <h2>Add a Custom Appliance</h2>
+
+                <button
+                    type="submit"
+                    value="cancel"
+                    aria-label="Close">
+                    ×
+                </button>
+
+            </div>
+
+            <!-- Appliance name -->
+            <label for="customName">
+                Appliance Name
+            </label>
+
+            <input
+                type="text"
+                id="customName"
+                placeholder="For example: Air fryer"
+                required>
+
+            <!-- Appliance category -->
+            <label for="customCategory">
+                Category
+            </label>
+
+            <select id="customCategory">
+                <option value="Kitchen">Kitchen</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Heating & Cooling">
+                    Heating & Cooling
+                </option>
+                <option value="Laundry">Laundry</option>
+                <option value="Lighting">Lighting</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <!-- Appliance wattage -->
+            <label for="customWatts">
+                Wattage
+            </label>
+
+            <input
+                type="number"
+                id="customWatts"
+                min="1"
+                placeholder="For example: 1500"
+                required>
+
+            <!-- Form buttons -->
+            <div class="dialog-actions">
+
+                <button
+                    type="submit"
+                    class="btn btn-secondary"
+                    value="cancel">
+                    Cancel
+                </button>
+
+                <button
+                    type="submit"
+                    class="btn btn-primary"
+                    value="default"
+                    id="saveCustom">
+                    Add Appliance
+                </button>
+
+            </div>
+
+        </form>
+
+    </dialog>
+
+    <script src="js/common.js"></script>
+    <script src="js/setup.js"></script>
+
+</body>
+</html>

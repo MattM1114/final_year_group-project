@@ -1,0 +1,530 @@
+/* Welcome page layout */
+.welcome-layout {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    min-height: 100vh;
+}
+
+
+/* Left side of the welcome page */
+.welcome-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+
+    padding: clamp(2rem, 6vw, 6rem);
+
+    color: #ffffff;
+
+    background:
+        radial-gradient(
+            circle at 85% 15%,
+            #268c68 0,
+            transparent 30%
+        ),
+        #10261f;
+}
+
+
+/* Main welcome heading */
+.welcome-brand h1 {
+    max-width: 780px;
+    margin: 1rem 0;
+
+    font-size: clamp(3.2rem, 7vw, 6.5rem);
+    line-height: 0.93;
+    letter-spacing: -0.075em;
+}
+
+.welcome-brand .eyebrow {
+    color: var(--lime);
+}
+
+
+/* Welcome page description */
+.intro {
+    max-width: 600px;
+
+    color: #d4e0db;
+    font-size: 1.1rem;
+    line-height: 1.65;
+}
+
+
+/* Low-data information */
+.low-data {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+}
+
+.low-data > span {
+    display: grid;
+    place-items: center;
+
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+
+    color: var(--green);
+    background-color: var(--lime);
+}
+
+.low-data strong,
+.low-data small {
+    display: block;
+}
+
+.low-data small {
+    margin-top: 0.2rem;
+    color: #aebdb6;
+}
+
+
+/* Right side of the welcome page */
+.welcome-entry {
+    display: grid;
+    place-items: center;
+
+    padding: 2rem;
+}
+
+
+/* Welcome options card */
+.entry-card {
+    width: min(430px, 100%);
+    padding: 2.2rem;
+}
+
+.entry-card h2,
+.auth-card h1 {
+    margin: 0.25rem 0;
+
+    font-size: 2rem;
+    letter-spacing: -0.045em;
+}
+
+.entry-card > p:not(.eyebrow) {
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.entry-card .btn {
+    width: 100%;
+    margin-top: 0.75rem;
+}
+
+.entry-card > small {
+    display: block;
+
+    margin-top: 1rem;
+
+    color: var(--muted);
+    text-align: center;
+}
+
+
+/* Login and registration page layout */
+.auth-layout {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    min-height: 100vh;
+    padding: 5rem 1.25rem;
+}
+
+
+/* Back button */
+.back-link {
+    position: absolute;
+    top: 1.5rem;
+    left: 1.5rem;
+}
+
+
+/* Login and registration card */
+.auth-card {
+    width: min(460px, 100%);
+    padding: 2.2rem;
+}
+
+.auth-card .logo {
+    margin-bottom: 2rem;
+}
+
+.auth-card > label {
+    display: block;
+    margin-top: 1rem;
+}
+
+.auth-card > input {
+    display: block;
+}
+
+.auth-card > .btn {
+    width: 100%;
+    margin-top: 1.2rem;
+}
+
+
+/* Remember me and forgot password row */
+.form-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    margin-top: 1rem;
+
+    font-size: 0.85rem;
+}
+
+
+/* Remember me checkbox */
+.checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    font-weight: 500;
+}
+
+.checkbox input {
+    width: auto;
+    margin: 0;
+}
+
+
+/* Forgot password button */
+.link-button {
+    color: var(--green);
+    background-color: transparent;
+    border: none;
+}
+
+
+/* Text at the bottom of a form */
+.form-footer {
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+
+/* Form error message */
+.form-error {
+    min-height: 1.1rem;
+
+    color: var(--danger);
+    font-size: 0.85rem;
+}
+
+
+/* Household information form */
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem 1.2rem;
+
+    padding: 1.7rem;
+}
+
+
+/* Form submit button area */
+.form-actions {
+    grid-column: 1 / -1;
+
+    display: flex;
+    justify-content: flex-end;
+
+    margin-top: 0.5rem;
+}
+
+
+/* Appliance category buttons */
+.category-tabs {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+
+    margin-bottom: 1rem;
+    padding-bottom: 0.25rem;
+}
+
+.category-tabs button {
+    padding: 0.6rem 0.9rem;
+
+    color: var(--muted);
+    background-color: #ffffff;
+
+    border: 1px solid var(--line);
+    border-radius: 99px;
+
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.category-tabs button.active {
+    color: #ffffff;
+    background-color: var(--green);
+    border-color: var(--green);
+}
+
+
+/* Appliance card layout */
+.appliance-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+
+/* Individual appliance card */
+.appliance-card {
+    padding: 1.15rem;
+    box-shadow: none;
+}
+
+
+/* Selected appliance */
+.appliance-card.selected {
+    background-color: #f5fcf8;
+    border-color: #27a874;
+}
+
+
+/* Top section of an appliance card */
+.appliance-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+
+/* Appliance icon */
+.appliance-icon {
+    font-size: 1.55rem;
+}
+
+
+/* Appliance selection switch */
+.select-switch {
+    position: relative;
+
+    width: 45px;
+    height: 25px;
+
+    background-color: #dbe3de;
+    border: none;
+    border-radius: 99px;
+}
+
+.select-switch::after {
+    content: "";
+
+    position: absolute;
+    top: 3px;
+    left: 3px;
+
+    width: 19px;
+    height: 19px;
+
+    background-color: #ffffff;
+    border-radius: 50%;
+
+    transition: 0.2s;
+}
+
+
+/* Active appliance switch */
+.selected .select-switch {
+    background-color: #27a874;
+}
+
+.selected .select-switch::after {
+    transform: translateX(20px);
+}
+
+
+/* Appliance name */
+.appliance-card h3 {
+    margin: 0.75rem 0 0.25rem;
+}
+
+
+/* Appliance category */
+.appliance-card > p {
+    margin: 0;
+
+    color: var(--muted);
+    font-size: 0.84rem;
+}
+
+
+/* Appliance usage fields */
+.appliance-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+
+    margin-top: 1rem;
+}
+
+.appliance-fields label {
+    color: var(--muted);
+    font-size: 0.72rem;
+}
+
+.appliance-fields input,
+.appliance-fields select {
+    padding: 0.55rem;
+}
+
+
+/* Appliance selection summary */
+.selection-summary {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+
+    transform: translateX(-50%);
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+
+    width: min(760px, calc(100% - 2rem));
+    padding: 1rem 1.2rem;
+
+    color: #ffffff;
+    background-color: #10261f;
+
+    border-radius: 17px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.24);
+}
+
+.selection-summary strong,
+.selection-summary small {
+    display: block;
+}
+
+.selection-summary small {
+    margin-top: 0.2rem;
+    color: #b7c6bf;
+}
+
+
+/* Custom appliance pop-up */
+dialog {
+    width: min(450px, calc(100% - 2rem));
+    padding: 0;
+
+    border: none;
+    border-radius: 18px;
+
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.25);
+}
+
+
+/* Dark background behind the pop-up */
+dialog::backdrop {
+    background-color: rgba(10, 28, 21, 0.62);
+}
+
+
+/* Custom appliance form */
+.dialog-form {
+    padding: 1.4rem;
+}
+
+.dialog-form > label {
+    display: block;
+    margin-top: 1rem;
+}
+
+
+/* Pop-up heading and buttons */
+.dialog-heading,
+.dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.dialog-heading h2 {
+    margin: 0;
+}
+
+.dialog-heading button {
+    color: var(--ink);
+    background-color: transparent;
+    border: none;
+
+    font-size: 1.5rem;
+}
+
+.dialog-actions {
+    justify-content: flex-end;
+    margin-top: 1.4rem;
+}
+
+
+/* Tablet styles */
+@media (max-width: 850px) {
+
+    .welcome-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .welcome-brand {
+        min-height: 48vh;
+    }
+
+    .appliance-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+}
+
+
+/* Mobile phone styles */
+@media (max-width: 560px) {
+
+    .welcome-brand {
+        padding: 2rem 1.3rem;
+    }
+
+    .welcome-brand h1 {
+        font-size: 2.8rem;
+    }
+
+    .welcome-entry {
+        padding: 1rem;
+    }
+
+    .entry-card,
+    .auth-card {
+        padding: 1.4rem;
+    }
+
+    .form-grid,
+    .appliance-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .form-actions {
+        grid-column: auto;
+    }
+
+    .selection-summary {
+        bottom: 0.5rem;
+    }
+
+    .selection-summary .btn {
+        padding: 0.65rem;
+    }
+
+}

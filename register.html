@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Register | EyeWatt</title>
+
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
+
+<body data-page="register">
+
+    <main class="auth-layout">
+
+        <!-- Takes the user back to the welcome page -->
+        <a href="index.html" class="back-link">
+            ← Back
+        </a>
+
+        <!-- Registration form -->
+        <form class="card auth-card" id="registerForm">
+
+            <!-- EyeWatt logo -->
+            <a href="index.html" class="logo">
+                <span>⚡</span>
+                EyeWatt
+            </a>
+
+            <p class="eyebrow">CREATE ACCOUNT</p>
+
+            <h1>Start Tracking Smarter</h1>
+
+            <!-- Full name input -->
+            <label for="fullName">
+                Full Name
+            </label>
+
+            <input
+                type="text"
+                id="fullName"
+                placeholder="Enter your full name"
+                required>
+
+            <!-- Email input -->
+            <label for="registerEmail">
+                Email Address
+            </label>
+
+            <input
+                type="email"
+                id="registerEmail"
+                placeholder="Enter your email address"
+                required>
+
+            <!-- Password input -->
+            <label for="registerPassword">
+                Password
+            </label>
+
+            <input
+                type="password"
+                id="registerPassword"
+                minlength="6"
+                placeholder="At least 6 characters"
+                required>
+
+            <!-- Confirm password input -->
+            <label for="confirmPassword">
+                Confirm Password
+            </label>
+
+            <input
+                type="password"
+                id="confirmPassword"
+                minlength="6"
+                placeholder="Enter your password again"
+                required>
+
+            <Registration error message -->
+            <p
+                class="form-error"
+                id="registerError"
+                aria-live="polite">
+            </p>
+
+            <!-- Create account button -->
+            <button type="submit" class="btn btn-primary">
+                Create Account
+            </button>
+
+            <p class="form-footer">
+                Already registered?
+                <a href="login.html">Log In</a>
+            </p>
+
+        </form>
+
+    </main>
+
+    <script src="js/common.js"></script>
+    <script src="js/setup.js"></script>
+
+</body>
+</html>

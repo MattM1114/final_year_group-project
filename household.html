@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Household Setup | EyeWatt</title>
+
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
+
+<body data-page="household">
+
+    <!-- Navigation bar -->
+    <header id="mainHeader"></header>
+
+    <main class="page narrow-page">
+
+        <!-- Page heading -->
+        <div class="page-heading">
+
+            <div>
+                <p class="eyebrow">STEP 1 OF 2</p>
+
+                <h1>Tell Us About Your Household</h1>
+
+                <p>
+                    This information will help EyeWatt calculate a more
+                    accurate electricity estimate for your household.
+                </p>
+            </div>
+
+            <span class="step-badge">
+                Household Setup
+            </span>
+
+        </div>
+
+        <!-- Household information form -->
+        <form class="card form-grid" id="householdForm">
+
+            <!-- Household name -->
+            <label for="householdName">
+                Household Name
+            </label>
+
+            <input
+                type="text"
+                id="householdName"
+                placeholder="For example: Ntuli Household"
+                required>
+
+            <!-- Number of people -->
+            <label for="occupants">
+                Number of People in the Household
+            </label>
+
+            <input
+                type="number"
+                id="occupants"
+                min="1"
+                value="3"
+                required>
+
+            <!-- Property type -->
+            <label for="propertyType">
+                Property Type
+            </label>
+
+            <select id="propertyType">
+                <option value="House">House</option>
+                <option value="Apartment">Apartment</option>
+                <option value="Student residence">Student Residence</option>
+                <option value="Room or cottage">Room or Cottage</option>
+            </select>
+
+            <!-- Number of rooms -->
+            <label for="rooms">
+                Number of Rooms
+            </label>
+
+            <input
+                type="number"
+                id="rooms"
+                min="1"
+                value="4"
+                required>
+
+            <!-- Electricity type -->
+            <label for="electricityType">
+                Electricity Type
+            </label>
+
+            <select id="electricityType">
+                <option value="Prepaid">Prepaid Electricity</option>
+                <option value="Municipal bill">Municipal Bill</option>
+                <option value="Eskom direct customer">
+                    Eskom Direct Customer
+                </option>
+                <option value="Time-of-use">Time-of-Use Tariff</option>
+            </select>
+
+            <!-- Municipality or electricity provider -->
+            <label for="municipality">
+                Municipality or Electricity Provider
+            </label>
+
+            <select id="municipality" required>
+
+                <option value="">
+                    Select Your Municipality
+                </option>
+
+                <optgroup label="Gauteng">
+
+                    <option value="City of Johannesburg">
+                        City of Johannesburg
+                    </option>
+
+                    <option value="City of Tshwane">
+                        City of Tshwane
+                    </option>
+
+                  
+
+                </optgroup>
+
+               
+
+                <option value="Eskom direct supply">
+                    Eskom Direct Supply
+                </option>
+
+
+                <option value="I am not sure">
+                    I Am Not Sure
+                </option>
+
+            </select>
+
+            <small>
+                EyeWatt will use your selection to find the electricity
+                tariff that applies to your household.
+            </small>
+
+            <!-- Monthly electricity budget -->
+            <label for="budget">
+                Monthly Electricity Budget (R)
+            </label>
+
+            <input
+                type="number"
+                id="budget"
+                min="0"
+                step="10"
+                value="1200">
+
+            <!-- Submit button -->
+            <div class="form-actions">
+
+                <button type="submit" class="btn btn-primary">
+                    Save and Choose Appliances →
+                </button>
+
+            </div>
+
+        </form>
+
+    </main>
+
+    <script src="js/common.js"></script>
+    <script src="js/setup.js"></script>
+
+</body>
+</html>

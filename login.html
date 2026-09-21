@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Login | EyeWatt</title>
+
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
+
+<body data-page="login">
+
+    <main class="auth-layout">
+
+        <!-- Takes the user back to the home page -->
+        <a href="index.html" class="back-link">
+            ← Back
+        </a>
+
+        <!-- Login form -->
+        <form class="card auth-card" id="loginForm">
+
+            <a href="index.html" class="logo">
+                <span>⚡</span>
+                EyeWatt
+            </a>
+
+            <p class="eyebrow">LOG IN</p>
+
+            <h1>Welcome Back</h1>
+
+            <!-- Email input -->
+            <label for="loginEmail">
+                Email Address
+            </label>
+
+            <input
+                type="email"
+                id="loginEmail"
+                placeholder="Enter your email address"
+                required>
+
+            <!-- Password input -->
+            <label for="loginPassword">
+                Password
+            </label>
+
+            <input
+                type="password"
+                id="loginPassword"
+                placeholder="Enter your password"
+                required>
+
+            <div class="form-line">
+
+                <label class="checkbox">
+                    <input type="checkbox" id="rememberMe">
+                    Remember Me
+                </label>
+
+                <button
+                    type="button"
+                    class="link-button"
+                    id="forgotButton">
+                    Forgot Password?
+                </button>
+
+            </div>
+
+            <!-- Login button -->
+            <button type="submit" class="btn btn-primary">
+                Log In
+            </button>
+
+            <p class="form-footer">
+                New to EyeWatt?
+                <a href="register.html">Create an Account</a>
+            </p>
+
+        </form>
+
+    </main>
+
+    <script src="js/common.js"></script>
+    <script src="js/setup.js"></script>
+
+</body>
+</html>
