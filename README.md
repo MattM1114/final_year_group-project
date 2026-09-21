@@ -1,6 +1,6 @@
 # EyeWatt Frontend — Person 1
 
-This package contains Person 1's frontend work:
+This package contains the first part of the frontend work:
 
 - Welcome page
 - Registration page
@@ -14,7 +14,7 @@ This package contains Person 1's frontend work:
 
 Open `index.html` with VS Code Live Server. This is frontend-only: registration and login are demonstrations, and information is stored temporarily in the browser with `localStorage`.
 
-Person 2 can link these shared files in their pages:
+link these shared files to your pages:
 
 ```html
 <link rel="stylesheet" href="css/main.css">
