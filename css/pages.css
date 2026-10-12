@@ -117,3 +117,23 @@ td input {
 .empty-state .btn {
     margin-top: 1rem;
 }
+.form-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.form-grid-3 label {
+    display: block;
+}
+
+.badge.over {
+    color: var(--danger);
+    background-color: #fde4e1;
+}
+
+@media (max-width: 800px) {
+    .form-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
