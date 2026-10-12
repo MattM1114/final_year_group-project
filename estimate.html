@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estimate | EyeWatt</title>
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
+<body data-page="estimate">
+    <header id="mainHeader"></header>
+    <main class="page">
+        <p class="eyebrow">MONTHLY ESTIMATE</p>
+        <h1>Estimate Your Electricity Cost</h1>
+
+        <div class="card" style="padding:1.5rem; margin-bottom:1rem">
+            <label for="tariffInput">Electricity rate (R per kWh)</label>
+            <input type="number" id="tariffInput" min="0" step="0.01" value="3.00">
+            <h2 id="totalCost"></h2>
+            <p id="totalKwh"></p>
+        </div>
+
+        <div class="card" style="padding:1.5rem; overflow-x:auto">
+            <table style="width:100%; border-collapse:collapse">
+                <thead>
+                    <tr>
+                        <th align="left">Appliance</th>
+                        <th align="left">Watts</th>
+                        <th align="left">Hours/day</th>
+                        <th align="left">Days/week</th>
+                        <th align="right">kWh/month</th>
+                        <th align="right">Cost</th>
+                    </tr>
+                </thead>
+                <tbody id="estimateRows"></tbody>
+            </table>
+        </div>
+    </main>
+    <script src="js/common.js"></script>
+    <script src="js/estimate.js"></script>
+</body>
+</html>
