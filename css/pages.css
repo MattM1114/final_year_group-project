@@ -1,0 +1,119 @@
+.panel {
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.panel h2 {
+    margin: 0 0 0.3rem;
+    font-size: 1.15rem;
+}
+
+.panel-note {
+    margin: 0 0 1rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+
+.date-field {
+    max-width: 280px;
+    margin-bottom: 1.2rem;
+}
+
+.checkbox-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    margin-bottom: 1.2rem;
+    padding: 1rem;
+    background-color: #fffaf0;
+    border: 1px solid #f1deb0;
+    border-radius: 12px;
+}
+
+.checkbox-card input {
+    width: auto;
+    margin: 0.25rem 0 0;
+}
+
+.checkbox-card small {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--muted);
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+}
+
+th,
+td {
+    padding: 0.8rem 0.6rem;
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
+th {
+    color: var(--muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+td input {
+    min-width: 90px;
+    margin-top: 0;
+    padding: 0.5rem;
+}
+
+.num {
+    text-align: right;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    color: var(--green);
+    background-color: var(--mint);
+    border-radius: 99px;
+    font-size: 0.75rem;
+    font-weight: 750;
+}
+
+.badge.unusual {
+    color: #7a5600;
+    background-color: #fff1c9;
+}
+
+.icon-button {
+    color: var(--danger);
+    background-color: transparent;
+    border: none;
+    font-weight: 700;
+}
+
+.form-error {
+    min-height: 1.2rem;
+    margin: 1rem 0 0.5rem;
+    color: var(--danger);
+    font-size: 0.88rem;
+}
+
+.empty-state {
+    padding: 2.5rem 1rem;
+    color: var(--muted);
+    text-align: center;
+}
+
+.empty-state .btn {
+    margin-top: 1rem;
+}
