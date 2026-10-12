@@ -1,0 +1,133 @@
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.stat-card {
+    padding: 1.2rem;
+}
+
+.stat-card small {
+    display: block;
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.stat-card strong {
+    display: block;
+    margin: 0.35rem 0 0.2rem;
+    font-size: 1.8rem;
+    letter-spacing: -0.04em;
+}
+
+.stat-card span {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.stat-card.highlight {
+    color: #ffffff;
+    background-color: var(--green);
+    border-color: var(--green);
+}
+
+.stat-card.highlight small,
+.stat-card.highlight span {
+    color: #d4e0db;
+}
+
+.panel {
+    padding: 1.4rem;
+    margin-bottom: 1rem;
+}
+
+.panel h2 {
+    margin: 0 0 0.3rem;
+    font-size: 1.15rem;
+}
+
+.panel-note {
+    margin: 0 0 1rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+
+.panel-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.bar-row {
+    margin-top: 0.9rem;
+}
+
+.bar-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+}
+
+.bar-label span:last-child {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.bar-track {
+    height: 10px;
+    margin-top: 0.35rem;
+    background-color: #e8efea;
+    border-radius: 99px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    background-color: #27a874;
+    border-radius: 99px;
+}
+
+.bar-fill.warning {
+    background-color: #e0a100;
+}
+
+.bar-fill.danger {
+    background-color: var(--danger);
+}
+
+.tip-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tip-list li {
+    margin-top: 0.7rem;
+    padding: 0.8rem 0.9rem;
+    background-color: #f5fcf8;
+    border: 1px solid var(--mint);
+    border-radius: 12px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.empty-state {
+    padding: 2rem 1rem;
+    color: var(--muted);
+    text-align: center;
+}
+
+.empty-state .btn {
+    margin-top: 1rem;
+}
+
+@media (max-width: 800px) {
+    .stat-grid,
+    .panel-grid {
+        grid-template-columns: 1fr;
+    }
+}
