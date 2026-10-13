@@ -13,6 +13,8 @@ Covers FR1-FR8, FR10, FR11, FR14. Does NOT cover FR9/FR13/FR15
 (the machine learning prediction) - see the note at the bottom.
 """
 
+
+
 import os
 from functools import wraps
 
@@ -26,8 +28,11 @@ from calculations import (
     calculate_metrics,
     generate_recommendations,
     DEFAULT_TARIFF_RATE,
+    predict_distribution_next_month,
+    predict_production_index_next_month,
+    predict_high_demand_probability,
+    train_ml_models,
 )
-
 app = Flask(__name__)
 
 # --- Config -------------------------------------------------------
@@ -367,16 +372,16 @@ def api_dashboard():
         "recommendations": generate_recommendations(top_consumers),
         "weekly_logs": [log.to_dict() for log in weekly_logs],
     }), 200
-
-
-# --- Not built yet, on purpose (FR9, FR13, FR15) ------------------------
-# Predicting next month's usage needs a trained regression model, which
-# doesn't exist yet. Planned routes, for whenever it's ready:
-#   GET  /api/predict            -> predicted usage/cost
-#   POST /api/predict/retrain    -> retrain on new data
-#   GET  /api/predict/accuracy   -> report Mean Absolute Error
-# All three will skip weeks flagged unusual (FR7) - that's why
-# WeeklyLog.is_unusual_week is already being recorded today.
+from calculations import (
+    parse_appliance_data,
+    calculate_metrics,
+    generate_recommendations,
+    DEFAULT_TARIFF_RATE,
+    predict_distribution_next_month,
+    predict_production_index_next_month,
+    predict_high_demand_probability,
+    train_ml_models,
+)
 
 
 if __name__ == "__main__":

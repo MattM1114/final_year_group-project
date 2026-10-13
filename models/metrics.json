@@ -1,0 +1,177 @@
+{
+  "source": "Statistics South Africa, publication P4141",
+  "distribution_data_cutoff": "2026-06",
+  "production_data_cutoff": "2026-06",
+  "models": {
+    "distribution_regression": {
+      "target": "Monthly electricity distribution",
+      "units": "Gigawatt-hours (GWh)",
+      "selected_model": "ridge",
+      "validation_period": {
+        "start": "2022-01",
+        "end": "2023-12"
+      },
+      "test_period": {
+        "start": "2024-01",
+        "end": "2026-06"
+      },
+      "candidate_validation_metrics": {
+        "ridge": {
+          "mae": 128.4356,
+          "rmse": 248.617,
+          "r2": 0.9973
+        },
+        "random_forest": {
+          "mae": 142.6367,
+          "rmse": 294.8273,
+          "r2": 0.9962
+        }
+      },
+      "test_metrics": {
+        "mae": 128.6976,
+        "rmse": 234.9283,
+        "r2": 0.9975
+      },
+      "seasonal_naive_baseline_test_metrics": {
+        "mae": 150.0,
+        "rmse": 276.9411,
+        "r2": 0.9965
+      },
+      "per_geography_test_metrics": {
+        "Eastern Cape": {
+          "mae": 59.3346,
+          "rmse": 68.7032,
+          "r2": -0.4775
+        },
+        "Free State": {
+          "mae": 61.8282,
+          "rmse": 74.6925,
+          "r2": -0.6506
+        },
+        "Gauteng": {
+          "mae": 189.9011,
+          "rmse": 246.1356,
+          "r2": 0.7073
+        },
+        "KwaZulu-Natal": {
+          "mae": 80.8019,
+          "rmse": 100.1722,
+          "r2": 0.4318
+        },
+        "Limpopo": {
+          "mae": 87.5881,
+          "rmse": 103.2357,
+          "r2": 0.6379
+        },
+        "Mpumalanga": {
+          "mae": 65.1448,
+          "rmse": 86.3946,
+          "r2": 0.4351
+        },
+        "North West": {
+          "mae": 100.6355,
+          "rmse": 125.3668,
+          "r2": 0.6029
+        },
+        "Northern Cape": {
+          "mae": 40.9989,
+          "rmse": 46.2248,
+          "r2": 0.2881
+        },
+        "South Africa": {
+          "mae": 523.6931,
+          "rmse": 653.0322,
+          "r2": 0.6082
+        },
+        "Western Cape": {
+          "mae": 77.0495,
+          "rmse": 92.5761,
+          "r2": -0.4422
+        }
+      },
+      "test_observations": 300
+    },
+    "production_index_regression": {
+      "target": "National physical volume of electricity production index (ELEKIN11)",
+      "units": "Index points (base period 2019 = 100)",
+      "selected_model": "ridge",
+      "validation_period": {
+        "start": "2018-01",
+        "end": "2021-12"
+      },
+      "test_period": {
+        "start": "2022-01",
+        "end": "2026-06"
+      },
+      "candidate_validation_metrics": {
+        "ridge": {
+          "mae": 2.8862,
+          "rmse": 4.4493,
+          "r2": 0.3907
+        },
+        "random_forest": {
+          "mae": 3.1996,
+          "rmse": 4.926,
+          "r2": 0.2531
+        }
+      },
+      "test_metrics": {
+        "mae": 2.9993,
+        "rmse": 3.6783,
+        "r2": 0.5573
+      },
+      "seasonal_naive_baseline_test_metrics": {
+        "mae": 4.387,
+        "rmse": 5.1073,
+        "r2": 0.1464
+      },
+      "per_geography_test_metrics": {
+        "South Africa": {
+          "mae": 2.9993,
+          "rmse": 3.6783,
+          "r2": 0.5573
+        }
+      },
+      "test_observations": 54
+    },
+    "high_demand_classification": {
+      "target": "Monthly distribution above the geography's training-period 75th percentile",
+      "units": "Class (0 = usual range, 1 = higher than usual)",
+      "model": "random_forest_classifier",
+      "threshold_definition": "Value strictly above each geography's 75th percentile, computed on training rows only",
+      "thresholds_used_for_evaluation": {
+        "Eastern Cape": 723.0,
+        "Free State": 1068.0,
+        "Gauteng": 5455.25,
+        "KwaZulu-Natal": 3688.25,
+        "Limpopo": 1668.25,
+        "Mpumalanga": 2793.5,
+        "North West": 1830.0,
+        "Northern Cape": 501.5,
+        "South Africa": 19269.5,
+        "Western Cape": 1965.5
+      },
+      "train_end": "2021-12",
+      "test_period": {
+        "start": "2024-01",
+        "end": "2026-06"
+      },
+      "test_metrics": {
+        "accuracy": 0.9467,
+        "precision": 0.6875,
+        "recall": 0.9706,
+        "f1": 0.8049,
+        "roc_auc": 0.9832
+      },
+      "test_observations": 300,
+      "test_positive_rate": 0.1133
+    }
+  },
+  "notes": [
+    "The regional distribution target is measured in GWh.",
+    "ELEKIN11 is an index with base period 2019=100, not GWh or household kWh.",
+    "The high-demand classifier is not a load-shedding or outage predictor.",
+    "The household appliance calculator remains a rule-based estimate.",
+    "Final test metrics are calculated on later observations not used to select a regressor."
+  ]
+}
