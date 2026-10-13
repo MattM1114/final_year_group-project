@@ -119,105 +119,151 @@ function initialiseEntryPages() {
     const loginForm = document.querySelector("#loginForm");
     const forgotButton = document.querySelector("#forgotButton");
 
-
-    // Continue as a guest
-    if (guestButton) {
-
-        guestButton.addEventListener("click", function () {
-
-            const data = getEyeWattData();
-
-            data.user = {
-                name: "Guest",
-                email: "",
-                guest: true
-            };
-
-            saveEyeWattData(data);
-
-            window.location.href = "household.html";
-
-        });
-
+    // Show API errors in the existing form. The login page did not originally
+    // contain an error element, so create one when it is needed.
+    function showFormError(form, preferredId, message) {
+        let error = preferredId ? document.querySelector("#" + preferredId) : null;
+        if (!error) {
+            error = form.querySelector(".form-error");
+        }
+        if (!error) {
+            error = document.createElement("p");
+            error.className = "form-error";
+            error.setAttribute("aria-live", "polite");
+            form.appendChild(error);
+        }
+        error.textContent = message || "Something went wrong. Please try again.";
     }
 
+    // The guest calculator uses browser storage only. Account-only pages are
+    // protected by Flask, so guests should use the guest estimate workflow.
+    if (guestButton) {
+        guestButton.addEventListener("click", function () {
+            const data = getEyeWattData();
+            data.user = { name: "Guest", email: "", guest: true };
+            saveEyeWattData(data);
+            window.location.href = "estimate.html";
+        });
+    }
 
-    // Create a new account
+    // Register through Flask so a real account and a Flask session are created.
     if (registerForm) {
-
-        registerForm.addEventListener("submit", function (event) {
-
+        registerForm.addEventListener("submit", async function (event) {
             event.preventDefault();
 
             const fullName = document.querySelector("#fullName");
-            const email = document.querySelector("#registerEmail");
-            const password = document.querySelector("#registerPassword");
+            const emailInput = document.querySelector("#registerEmail");
+            const passwordInput = document.querySelector("#registerPassword");
             const confirmPassword = document.querySelector("#confirmPassword");
+            const submitButton = registerForm.querySelector('button[type="submit"]');
             const error = document.querySelector("#registerError");
+            if (error) error.textContent = "";
 
-            error.textContent = "";
-
-            // Check whether the two passwords match
-            if (password.value !== confirmPassword.value) {
-                error.textContent = "The passwords do not match.";
+            if (passwordInput.value !== confirmPassword.value) {
+                showFormError(registerForm, "registerError", "The passwords do not match.");
                 return;
             }
 
-            const data = getEyeWattData();
+            const email = emailInput.value.trim().toLowerCase();
+            if (passwordInput.value.length < 6) {
+                showFormError(registerForm, "registerError", "Password must be at least 6 characters.");
+                return;
+            }
 
-            data.user = {
-                name: fullName.value.trim(),
-                email: email.value.trim(),
-                guest: false
-            };
+            if (submitButton) submitButton.disabled = true;
 
-            saveEyeWattData(data);
+            try {
+                const response = await fetch("/api/auth/register", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        full_name: fullName.value.trim(),
+                        email: email,
+                        password: passwordInput.value
+                    })
+                });
 
-            window.location.href = "household.html";
+                const result = await response.json();
+                if (!response.ok) {
+                    showFormError(registerForm, "registerError", result.error || "Registration failed.");
+                    return;
+                }
 
+                // Keep the current frontend's display profile in localStorage,
+                // but Flask's session cookie is what protects account pages.
+                const data = getEyeWattData();
+                data.user = {
+                    name: fullName.value.trim() || result.user.username,
+                    email: email,
+                    guest: false,
+                    username: result.user.username
+                };
+                saveEyeWattData(data);
+                window.location.href = "household.html";
+            } catch (error) {
+                showFormError(registerForm, "registerError", "Could not contact EyeWatt. Make sure Flask is running and open this page through http://127.0.0.1:5000.");
+                console.error("Registration request failed:", error);
+            } finally {
+                if (submitButton) submitButton.disabled = false;
+            }
         });
-
     }
 
-
-    // Log in to an existing account
+    // Login through the backend. This creates the session cookie that Flask
+    // checks before serving household.html and appliances.html.
     if (loginForm) {
-
-        loginForm.addEventListener("submit", function (event) {
-
+        loginForm.addEventListener("submit", async function (event) {
             event.preventDefault();
 
-            const email = document.querySelector("#loginEmail");
-            const data = getEyeWattData();
+            const emailInput = document.querySelector("#loginEmail");
+            const passwordInput = document.querySelector("#loginPassword");
+            const submitButton = loginForm.querySelector('button[type="submit"]');
+            const email = emailInput.value.trim().toLowerCase();
 
-            data.user = {
-                name: email.value.split("@")[0] || "User",
-                email: email.value.trim(),
-                guest: false
-            };
+            if (submitButton) submitButton.disabled = true;
 
-            saveEyeWattData(data);
+            try {
+                const response = await fetch("/api/auth/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        email: email,
+                        password: passwordInput.value
+                    })
+                });
 
-            window.location.href = "dashboard.html";
+                const result = await response.json();
+                if (!response.ok) {
+                    showFormError(loginForm, "loginError", result.error || "Login failed.");
+                    return;
+                }
 
+                const data = getEyeWattData();
+                data.user = {
+                    name: result.user.username,
+                    email: result.user.email,
+                    username: result.user.username,
+                    guest: false
+                };
+                saveEyeWattData(data);
+                window.location.href = "dashboard.html";
+            } catch (error) {
+                showFormError(loginForm, "loginError", "Could not contact EyeWatt. Make sure Flask is running and open this page through http://127.0.0.1:5000.");
+                console.error("Login request failed:", error);
+            } finally {
+                if (submitButton) submitButton.disabled = false;
+            }
         });
-
     }
 
-
-    // Forgot password button
+    // Password reset has not yet been connected to an email service.
     if (forgotButton) {
-
         forgotButton.addEventListener("click", function () {
-
-            showToast(
-                "Password reset will be connected to the backend later."
-            );
-
+            showToast("Password reset will be connected to the backend later.");
         });
-
     }
-
 }
 
 
