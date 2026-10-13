@@ -137,3 +137,100 @@ td input {
         grid-template-columns: 1fr;
     }
 }
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.stat-card {
+    padding: 1.2rem;
+}
+
+.stat-card small {
+    display: block;
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.stat-card strong {
+    display: block;
+    margin: 0.35rem 0 0.2rem;
+    font-size: 1.8rem;
+    letter-spacing: -0.04em;
+}
+
+.stat-card span {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.panel-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.panel-grid .panel {
+    margin-bottom: 0;
+}
+
+.chart {
+    width: 100%;
+    height: auto;
+}
+
+.chart text {
+    fill: var(--muted);
+    font-size: 11px;
+}
+
+.chart .grid-line {
+    stroke: var(--line);
+    stroke-width: 1;
+}
+
+.chart .bar-normal {
+    fill: #27a874;
+}
+
+.chart .bar-unusual {
+    fill: #e0a100;
+}
+
+.chart .bar-estimate {
+    fill: var(--lime);
+}
+
+.chart .bar-actual {
+    fill: var(--green);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 0.6rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+.legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 0.35rem;
+    border-radius: 3px;
+}
+
+.section-gap {
+    margin-bottom: 1rem;
+}
+
+@media (max-width: 800px) {
+    .stat-grid,
+    .panel-grid {
+        grid-template-columns: 1fr;
+    }
+}
