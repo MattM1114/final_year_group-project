@@ -29,6 +29,7 @@ from database import db, init_db, User, Household, Appliance, WeeklyLog
 from calculations import (
     parse_appliance_data,
     calculate_metrics,
+    calculate_tariff_cost,
     generate_recommendations,
     DEFAULT_TARIFF_RATE,
     DEFAULT_DATA_DIR,
@@ -52,6 +53,20 @@ app.config.update(
 
 if app.config["SECRET_KEY"] == "dev-capstone-secret-key-2026":
     app.logger.warning("Using the default SECRET_KEY - set a real one before deploying.")
+
+# Who counts as an admin. The users table has no admin flag, so admins are
+# identified by email: set ADMIN_EMAILS to one or more comma-separated emails
+# (for example "admin@example.com,second@example.com") and log in with one of
+# those accounts. If it isn't set, nobody is an admin and the admin routes stay
+# locked. Register the admin account before the app goes public, because
+# registration doesn't verify email addresses.
+ADMIN_EMAILS = {
+    email.strip().lower()
+    for email in os.environ.get("ADMIN_EMAILS", "").split(",")
+    if email.strip()
+}
+if not ADMIN_EMAILS:
+    app.logger.warning("ADMIN_EMAILS is not set - the admin dashboard is locked for everyone.")
 
 # supports_credentials=True: keeps login sessions working even if the
 # front end ever runs from a separate dev server instead of through
@@ -86,6 +101,27 @@ def get_or_create_household(user_id, default_name="Main Residence"):
     return household
 
 
+def is_admin_user(user_id):
+    """True when this user's email is listed in ADMIN_EMAILS. Checked against
+    the database on every request, so removing someone from ADMIN_EMAILS takes
+    effect straight away instead of waiting for their session to expire."""
+    user = db.session.get(User, user_id)
+    return bool(user and user.email.strip().lower() in ADMIN_EMAILS)
+
+
+def admin_required(f):
+    """Blocks a route unless the logged-in user is an admin. Not logged in gets
+    401; logged in but not an admin gets 403."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if "user_id" not in session:
+            return jsonify({"error": "Unauthorized. Please log in first."}), 401
+        if not is_admin_user(session["user_id"]):
+            return jsonify({"error": "Forbidden. Admin access required."}), 403
+        return f(*args, **kwargs)
+    return decorated
+
+
 # --- Errors & page routing ------------------------------------------
 
 @app.errorhandler(404)
@@ -115,7 +151,7 @@ def handle_errors(error):
 # prevents the page route from becoming a way to request arbitrary files.
 FRONTEND_PAGES = {
     "index", "register", "login", "household", "appliances",
-    "dashboard", "estimate", "weekly", "bills", "history",
+    "dashboard", "estimate", "weekly", "bills", "history", "admin",
 }
 
 
@@ -137,6 +173,14 @@ def render_page(page):
     protected_pages = {"household", "appliances"}
     if page in protected_pages and "user_id" not in session:
         return redirect(url_for("render_page", page="login"))
+
+    # admin.html is for admins only: visitors who aren't logged in go to the
+    # login page, and logged-in users who aren't admins are turned away.
+    if page == "admin":
+        if "user_id" not in session:
+            return redirect(url_for("render_page", page="login"))
+        if not is_admin_user(session["user_id"]):
+            return "Forbidden.", 403
 
     html_path = Path(app.root_path) / f"{page}.html"
     if not html_path.is_file():
@@ -198,11 +242,28 @@ def api_guest_calculate():
     processed.sort(key=lambda item: item["monthly_kwh"], reverse=True)  # biggest users first (FR10)
     top_consumers = processed[:3]
 
+    # Optional: price the household total with one of the Gauteng tariffs
+    # (block rates + fixed monthly charge). Leave "municipality" out and the
+    # flat tariff_rate above is used, exactly as before. Per-appliance costs
+    # always use the flat rate, because blocks apply to the whole bill.
+    total_monthly_cost = round(total_monthly_kwh * tariff, 2)
+    tariff_breakdown = None
+    municipality = str(data.get("municipality") or "").strip()
+    if municipality:
+        try:
+            tariff_breakdown = calculate_tariff_cost(
+                total_monthly_kwh, municipality, data.get("three_phase") is True
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        total_monthly_cost = tariff_breakdown["total_cost"]
+
     return jsonify({
         "success": True,
         "tariff_rate": tariff,
         "total_monthly_kwh": round(total_monthly_kwh, 2),
-        "total_monthly_cost": round(total_monthly_kwh * tariff, 2),
+        "total_monthly_cost": total_monthly_cost,
+        "tariff_breakdown": tariff_breakdown,
         "top_consumers": top_consumers,
         "all_appliances": processed,
         "recommendations": generate_recommendations(top_consumers),  # FR11, simple version
@@ -469,14 +530,47 @@ def api_dashboard():
     top_consumers = processed[:3]
     weekly_logs = WeeklyLog.query.filter_by(user_id=user_id).order_by(WeeklyLog.week_number).all()
 
+    # Optional: /api/dashboard?municipality=City of Tshwane (add &three_phase=true
+    # where it applies) prices the total with that Gauteng tariff. Without it the
+    # household's saved flat tariff_rate is used, exactly as before.
+    total_monthly_cost = round(total_monthly_kwh * household.tariff_rate, 2)
+    tariff_breakdown = None
+    municipality = (request.args.get("municipality") or "").strip()
+    if municipality:
+        try:
+            tariff_breakdown = calculate_tariff_cost(
+                total_monthly_kwh,
+                municipality,
+                request.args.get("three_phase", "").lower() == "true",
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        total_monthly_cost = tariff_breakdown["total_cost"]
+
     return jsonify({
         "household": household.to_dict(),
         "appliances": processed,
         "total_monthly_kwh": round(total_monthly_kwh, 2),
-        "total_monthly_cost": round(total_monthly_kwh * household.tariff_rate, 2),
+        "total_monthly_cost": total_monthly_cost,
+        "tariff_breakdown": tariff_breakdown,
         "top_consumers": top_consumers,
         "recommendations": generate_recommendations(top_consumers),
         "weekly_logs": [log.to_dict() for log in weekly_logs],
+    }), 200
+
+
+# --- Admin dashboard ------------------------------------------------------
+# Admin-only view of who has signed up: usernames, emails and the total count.
+# Passwords, ids, households and appliances are deliberately never included.
+
+@app.route("/api/admin/dashboard", methods=["GET"])
+@admin_required
+def api_admin_dashboard():
+    """Return the total number of users plus each user's username and email."""
+    users = User.query.order_by(User.id).all()
+    return jsonify({
+        "total_users": len(users),
+        "users": [{"username": user.username, "email": user.email} for user in users],
     }), 200
 
 

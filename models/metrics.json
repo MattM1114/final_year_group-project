@@ -6,90 +6,45 @@
     "distribution_regression": {
       "target": "Monthly electricity distribution",
       "units": "Gigawatt-hours (GWh)",
-      "selected_model": "ridge",
+      "selected_model": "random_forest",
       "validation_period": {
-        "start": "2022-01",
-        "end": "2023-12"
+        "start": "2026-01",
+        "end": "2026-03"
       },
       "test_period": {
-        "start": "2024-01",
+        "start": "2026-04",
         "end": "2026-06"
       },
       "candidate_validation_metrics": {
         "ridge": {
-          "mae": 128.4356,
-          "rmse": 248.617,
-          "r2": 0.9973
+          "mae": 639.4905,
+          "rmse": 674.9708,
+          "r2": -8.6626
         },
         "random_forest": {
-          "mae": 142.6367,
-          "rmse": 294.8273,
-          "r2": 0.9962
+          "mae": 485.1187,
+          "rmse": 531.4976,
+          "r2": -4.9914
         }
       },
       "test_metrics": {
-        "mae": 128.6976,
-        "rmse": 234.9283,
-        "r2": 0.9975
+        "mae": 397.4505,
+        "rmse": 452.7243,
+        "r2": -0.8076
       },
       "seasonal_naive_baseline_test_metrics": {
-        "mae": 150.0,
-        "rmse": 276.9411,
-        "r2": 0.9965
+        "mae": 91.6667,
+        "rmse": 110.5034,
+        "r2": 0.8923
       },
       "per_geography_test_metrics": {
-        "Eastern Cape": {
-          "mae": 59.3346,
-          "rmse": 68.7032,
-          "r2": -0.4775
-        },
-        "Free State": {
-          "mae": 61.8282,
-          "rmse": 74.6925,
-          "r2": -0.6506
-        },
         "Gauteng": {
-          "mae": 189.9011,
-          "rmse": 246.1356,
-          "r2": 0.7073
-        },
-        "KwaZulu-Natal": {
-          "mae": 80.8019,
-          "rmse": 100.1722,
-          "r2": 0.4318
-        },
-        "Limpopo": {
-          "mae": 87.5881,
-          "rmse": 103.2357,
-          "r2": 0.6379
-        },
-        "Mpumalanga": {
-          "mae": 65.1448,
-          "rmse": 86.3946,
-          "r2": 0.4351
-        },
-        "North West": {
-          "mae": 100.6355,
-          "rmse": 125.3668,
-          "r2": 0.6029
-        },
-        "Northern Cape": {
-          "mae": 40.9989,
-          "rmse": 46.2248,
-          "r2": 0.2881
-        },
-        "South Africa": {
-          "mae": 523.6931,
-          "rmse": 653.0322,
-          "r2": 0.6082
-        },
-        "Western Cape": {
-          "mae": 77.0495,
-          "rmse": 92.5761,
-          "r2": -0.4422
+          "mae": 397.4505,
+          "rmse": 452.7243,
+          "r2": -0.8076
         }
       },
-      "test_observations": 300
+      "test_observations": 3
     },
     "production_index_regression": {
       "target": "National physical volume of electricity production index (ELEKIN11)",
@@ -140,31 +95,22 @@
       "model": "random_forest_classifier",
       "threshold_definition": "Value strictly above each geography's 75th percentile, computed on training rows only",
       "thresholds_used_for_evaluation": {
-        "Eastern Cape": 723.0,
-        "Free State": 1068.0,
-        "Gauteng": 5455.25,
-        "KwaZulu-Natal": 3688.25,
-        "Limpopo": 1668.25,
-        "Mpumalanga": 2793.5,
-        "North West": 1830.0,
-        "Northern Cape": 501.5,
-        "South Africa": 19269.5,
-        "Western Cape": 1965.5
+        "Gauteng": 4788.75
       },
-      "train_end": "2021-12",
+      "train_end": "2025-12",
       "test_period": {
-        "start": "2024-01",
+        "start": "2026-04",
         "end": "2026-06"
       },
       "test_metrics": {
-        "accuracy": 0.9467,
-        "precision": 0.6875,
-        "recall": 0.9706,
-        "f1": 0.8049,
-        "roc_auc": 0.9832
+        "accuracy": 0.3333,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.75
       },
-      "test_observations": 300,
-      "test_positive_rate": 0.1133
+      "test_observations": 3,
+      "test_positive_rate": 0.6667
     }
   },
   "notes": [

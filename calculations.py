@@ -48,13 +48,59 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DATA_DIR = PROJECT_ROOT / "archive"
 DEFAULT_MODEL_DIR = PROJECT_ROOT / "models"
 
-# This is the starter tariff used when a household has not configured its own.
-# A real household's saved tariff should take priority over this default.
-DEFAULT_TARIFF_RATE = 3.00
+# ---------------------------------------------------------------------------
+# Gauteng residential electricity tariffs
+# ---------------------------------------------------------------------------
+# Each tariff has:
+#   structure     - a label for how the energy charge is built up
+#   blocks        - (upper limit in kWh, rand per kWh) pairs. The limits are
+#                   cumulative monthly kWh, so Johannesburg's (350, 3.34) and
+#                   (500, 3.83) mean the first 350 kWh cost R3.34 and the next
+#                   150 kWh (351-500) cost R3.83. None means "no upper limit".
+#                   A flat-rate tariff is simply one block with no limit.
+#   fixed_charge  - rand per month, payable whatever the usage
+# The figures are entered exactly as supplied. The source table doesn't say
+# whether they include VAT, so none has been added or taken off.
+GAUTENG_TARIFFS: dict[str, dict[str, Any]] = {
+    "City of Johannesburg": {
+        "structure": "Inclining Block",
+        "blocks": [(350, 3.34), (500, 3.83), (None, 4.37)],
+        "fixed_charge": 241.50,  # R80.50 service + R161.00 capacity
+    },
+    "City of Ekurhuleni": {
+        "structure": "Flat Rate",  # Tariff B Residential
+        "blocks": [(None, 4.23)],
+        "fixed_charge": 137.62,  # single-phase
+        "fixed_charge_three_phase": 255.60,
+    },
+    "City of Tshwane": {
+        "structure": "Inclining Block",
+        "blocks": [(100, 3.24), (400, 3.79), (650, 4.13), (None, 4.46)],
+        "fixed_charge": 163.88,  # single-phase prepaid supply
+    },
+    "Eskom Direct Supply": {
+        "structure": "Flat / Low Block",  # Homelight 60A (Gauteng rural/pockets)
+        "blocks": [(None, 3.44)],
+        "fixed_charge": 0.00,  # varies with the supply connection type
+    },
+}
+
+# The municipality the starter tariff below is taken from.
+DEFAULT_MUNICIPALITY = "City of Johannesburg"
+
+# This is the starter tariff used when a household has not configured its own:
+# the first-block rate of the default municipality above. A real household's
+# saved tariff should take priority over this default.
+DEFAULT_TARIFF_RATE = GAUTENG_TARIFFS[DEFAULT_MUNICIPALITY]["blocks"][0][1]
 
 # Average calendar month converted to weeks. Using an annual average is a little
 # more accurate than assuming every month contains exactly four weeks.
 AVERAGE_WEEKS_PER_MONTH = 365.2425 / 7 / 12
+
+# The regional ML data is narrowed to one province and a recent window. The
+# window is counted back from the latest published month in the data.
+TARGET_GEOGRAPHY = "Gauteng"
+DATA_WINDOW_MONTHS = 24
 
 DISTRIBUTION_FILE = "electricity_distribution_by_geography_monthly.csv"
 PRODUCTION_FILE = "south_africa_electricity_monthly.csv"
@@ -200,6 +246,67 @@ def calculate_metrics(
     }
 
 
+def calculate_tariff_cost(
+    monthly_kwh: float,
+    municipality: str,
+    three_phase: bool = False,
+) -> dict[str, Any]:
+    """Work out one month's electricity bill under a Gauteng tariff.
+
+    Block tariffs charge each slice of the month's kWh at that block's rate and
+    then add the fixed monthly charge. For example, 400 kWh in Johannesburg is
+    350 x R3.34 + 50 x R3.83 + R241.50 fixed = R1,602.00.
+
+    Args:
+        monthly_kwh: Total household use for the month.
+        municipality: A key of GAUTENG_TARIFFS (matched ignoring capitals).
+        three_phase: Only matters where a tariff lists a separate three-phase
+            fixed charge (currently Ekurhuleni).
+
+    Returns:
+        The energy charge, fixed charge, total and blended rand-per-kWh rate,
+        rounded for a JSON API response.
+    """
+    monthly_kwh = _as_number(monthly_kwh, "Monthly kWh")
+    if monthly_kwh < 0:
+        raise ValueError("Monthly kWh must be non-negative.")
+
+    # Match the name loosely so "city of tshwane" works as well as the exact key.
+    names = {name.lower(): name for name in GAUTENG_TARIFFS}
+    name = names.get(str(municipality or "").strip().lower())
+    if name is None:
+        raise ValueError(
+            f"Unknown municipality {municipality!r}. Choose one of: {', '.join(GAUTENG_TARIFFS)}."
+        )
+    tariff = GAUTENG_TARIFFS[name]
+
+    # Walk up the blocks, charging only the kWh that fall inside each one.
+    energy_cost = 0.0
+    lower_limit = 0.0
+    for upper_limit, rate in tariff["blocks"]:
+        block_top = monthly_kwh if upper_limit is None else min(monthly_kwh, upper_limit)
+        if block_top > lower_limit:
+            energy_cost += (block_top - lower_limit) * rate
+        if upper_limit is not None:
+            lower_limit = upper_limit
+
+    fixed_charge = tariff["fixed_charge"]
+    if three_phase and "fixed_charge_three_phase" in tariff:
+        fixed_charge = tariff["fixed_charge_three_phase"]
+
+    total_cost = energy_cost + fixed_charge
+    return {
+        "municipality": name,
+        "structure": tariff["structure"],
+        "monthly_kwh": round(monthly_kwh, 2),
+        "energy_cost": round(energy_cost, 2),
+        "fixed_charge": round(fixed_charge, 2),
+        "total_cost": round(total_cost, 2),
+        # Blended price per kWh once the fixed charge is spread over the usage.
+        "effective_rate": round(total_cost / monthly_kwh, 2) if monthly_kwh > 0 else None,
+    }
+
+
 def generate_recommendations(top_consumers: list[dict[str, Any]] | None) -> list[str]:
     """Create simple, explainable saving suggestions from the largest users.
 
@@ -302,6 +409,11 @@ def load_distribution_data(data_dir: str | Path | None = None):
 
     By default, expects the CSV under `data/` next to this file. A custom
     directory may be passed during development or testing.
+
+    Only Gauteng's most recent 24 months are kept (see TARGET_GEOGRAPHY and
+    DATA_WINDOW_MONTHS), so every model and forecast built from this loader
+    works on that slice. The window is counted back from Gauteng's latest
+    published month, not from today's date.
     """
     _require_ml_dependencies()
     import pandas as pd
@@ -332,6 +444,15 @@ def load_distribution_data(data_dir: str | Path | None = None):
             f"Distribution dataset has {int(invalid.sum())} row(s) with missing or invalid required values. "
             "Inspect the source instead of filling in unreported observations."
         )
+
+    # Narrow the data to Gauteng and its most recent 24 months, counted back from
+    # Gauteng's latest published month. Doing it here means the checks below, the
+    # features and every model all see the same slice.
+    data = data.loc[data["geography"] == TARGET_GEOGRAPHY].copy()
+    if data.empty:
+        raise ValueError(f"No {TARGET_GEOGRAPHY} rows were found in the distribution dataset.")
+    window_start = (data["date"].max().to_period("M") - (DATA_WINDOW_MONTHS - 1)).to_timestamp()
+    data = data.loc[data["date"] >= window_start].copy()
 
     if (data["value"] < 0).any():
         raise ValueError("Distribution dataset contains negative electricity values.")
@@ -730,12 +851,22 @@ def train_ml_models(
     # ----- Model A: distribution by geography (GWh) ----------------------
     distribution_raw = load_distribution_data(folder)
     distribution_features = prepare_distribution_features(distribution_raw)
+
+    # The data is cut to Gauteng's last 24 months, and the lag_12 and
+    # rolling_mean_12 features use up the first 12 of them, so 12 modelling
+    # months remain. Fixed calendar dates no longer fit, so the split is counted
+    # back from the latest month instead: the last 3 months are the held-back
+    # test set, the 3 before them are validation, and the earlier months train.
+    latest_month = distribution_raw["date"].max().to_period("M")
+    distribution_test_start = (latest_month - 2).to_timestamp().strftime("%Y-%m-%d")
+    distribution_validation_start = (latest_month - 5).to_timestamp().strftime("%Y-%m-%d")
+
     distribution_model, distribution_report = _fit_and_evaluate_regressor(
         data=distribution_features,
         feature_columns=DISTRIBUTION_FEATURE_COLUMNS,
         categorical_columns=["geography"],
-        validation_start="2022-01-01",
-        test_start="2024-01-01",
+        validation_start=distribution_validation_start,
+        test_start=distribution_test_start,
         target_name="Monthly electricity distribution",
         target_units="Gigawatt-hours (GWh)",
     )
@@ -779,14 +910,15 @@ def train_ml_models(
     )
 
     # ----- Model C: high-demand classification ---------------------------
-    # The initial evaluation threshold is computed only from data before 2022.
-    # We evaluate on 2024 onward, deliberately leaving 2022-2023 out of both
-    # classifier fitting and the final test, giving a clear temporal gap.
+    # The initial evaluation threshold is computed only from the months before
+    # the validation period. We evaluate on the final 3 months, deliberately
+    # leaving the validation months out of both classifier fitting and the
+    # final test, giving a clear temporal gap.
     distribution_usable = distribution_features.dropna(
         subset=[*DISTRIBUTION_FEATURE_COLUMNS, "value"]
     ).copy()
-    classifier_train_start = pd.Timestamp("2022-01-01")
-    classifier_test_start = pd.Timestamp("2024-01-01")
+    classifier_train_start = pd.Timestamp(distribution_validation_start)
+    classifier_test_start = pd.Timestamp(distribution_test_start)
     classifier_train = distribution_usable.loc[
         distribution_usable["date"] < classifier_train_start
     ].copy()
