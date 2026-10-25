@@ -9,23 +9,35 @@ to two other files rather than doing everything itself:
   - database.py    -> the SQLite tables (User, Household, Appliance, WeeklyLog)
   - calculations.py -> the actual electricity maths
 
-Covers FR1-FR8, FR10, FR11, FR14. Does NOT cover FR9/FR13/FR15
-(the machine learning prediction) - see the note at the bottom.
+Covers the existing account, household, appliance and dashboard routes, plus
+public Stats SA ML endpoints for regional electricity distribution, the
+national production index, and higher-than-usual distribution classification.
+Personal household ML forecasts are separate because they require verified
+bill-history records and a suitable bill database model.
 """
 
+import json
 import os
+import re
 from functools import wraps
+from pathlib import Path
 
-from flask import Flask, request, jsonify, session, render_template, redirect, url_for
+from flask import Flask, request, jsonify, session, redirect, url_for, send_from_directory
 from flask_cors import CORS
-from jinja2 import TemplateNotFound
 
 from database import db, init_db, User, Household, Appliance, WeeklyLog
 from calculations import (
     parse_appliance_data,
     calculate_metrics,
+    calculate_tariff_cost,
     generate_recommendations,
     DEFAULT_TARIFF_RATE,
+    DEFAULT_DATA_DIR,
+    DEFAULT_MODEL_DIR,
+    load_distribution_data,
+    predict_distribution_next_month,
+    predict_production_index_next_month,
+    predict_high_demand_probability,
 )
 
 app = Flask(__name__)
@@ -41,6 +53,20 @@ app.config.update(
 
 if app.config["SECRET_KEY"] == "dev-capstone-secret-key-2026":
     app.logger.warning("Using the default SECRET_KEY - set a real one before deploying.")
+
+# Who counts as an admin. The users table has no admin flag, so admins are
+# identified by email: set ADMIN_EMAILS to one or more comma-separated emails
+# (for example "admin@example.com,second@example.com") and log in with one of
+# those accounts. If it isn't set, nobody is an admin and the admin routes stay
+# locked. Register the admin account before the app goes public, because
+# registration doesn't verify email addresses.
+ADMIN_EMAILS = {
+    email.strip().lower()
+    for email in os.environ.get("ADMIN_EMAILS", "").split(",")
+    if email.strip()
+}
+if not ADMIN_EMAILS:
+    app.logger.warning("ADMIN_EMAILS is not set - the admin dashboard is locked for everyone.")
 
 # supports_credentials=True: keeps login sessions working even if the
 # front end ever runs from a separate dev server instead of through
@@ -75,38 +101,103 @@ def get_or_create_household(user_id, default_name="Main Residence"):
     return household
 
 
+def is_admin_user(user_id):
+    """True when this user's email is listed in ADMIN_EMAILS. Checked against
+    the database on every request, so removing someone from ADMIN_EMAILS takes
+    effect straight away instead of waiting for their session to expire."""
+    user = db.session.get(User, user_id)
+    return bool(user and user.email.strip().lower() in ADMIN_EMAILS)
+
+
+def admin_required(f):
+    """Blocks a route unless the logged-in user is an admin. Not logged in gets
+    401; logged in but not an admin gets 403."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if "user_id" not in session:
+            return jsonify({"error": "Unauthorized. Please log in first."}), 401
+        if not is_admin_user(session["user_id"]):
+            return jsonify({"error": "Forbidden. Admin access required."}), 403
+        return f(*args, **kwargs)
+    return decorated
+
+
 # --- Errors & page routing ------------------------------------------
 
 @app.errorhandler(404)
 @app.errorhandler(500)
 def handle_errors(error):
-    """One handler for both codes: API calls get clean JSON, browser
-    visits get a proper error page. 500s get logged and rolled back."""
+    """Return JSON errors for API requests and simple page errors for browsers."""
     code = getattr(error, "code", 500)
     if code == 500:
         db.session.rollback()
         app.logger.exception("Unhandled server error")
 
+    # Keep API responses predictable so JavaScript can display a useful message.
     if request.path.startswith("/api/"):
-        return jsonify({"error": error.description if code == 404 else "Internal server error."}), code
-    return render_template(f"{code}.html"), code
+        message = getattr(error, "description", "Not found") if code == 404 else "Internal server error."
+        return jsonify({"error": message}), code
+
+    # The supplied project keeps HTML files in the project root, not templates/.
+    # Serve a custom error page if one exists; otherwise return a safe plain message.
+    error_filename = f"{code}.html"
+    if (Path(app.root_path) / error_filename).is_file():
+        return send_from_directory(app.root_path, error_filename), code
+    message = "Page not found." if code == 404 else "Something went wrong while loading the page."
+    return message, code
+
+
+# These names are the HTML pages supplied with the existing frontend. An allowlist
+# prevents the page route from becoming a way to request arbitrary files.
+FRONTEND_PAGES = {
+    "index", "register", "login", "household", "appliances",
+    "dashboard", "estimate", "weekly", "bills", "history", "admin",
+}
 
 
 @app.route("/")
-@app.route("/<page>")
-def render_page(page="index"):
-    """Serves templates/<page>.html for any page name. `household` and
-    `appliances` require login first."""
-    protected_pages = ["household", "appliances"]
+def home_page():
+    """Open the existing home page at the base URL."""
+    return redirect(url_for("render_page", page="index"))
+
+
+@app.route("/<page>.html")
+def render_page(page):
+    """Serve one of the supplied HTML files without requiring a templates folder.
+
+    Household and appliance setup pages retain the original login requirement.
+    """
+    if page not in FRONTEND_PAGES:
+        return "Page not found.", 404
+
+    protected_pages = {"household", "appliances"}
     if page in protected_pages and "user_id" not in session:
         return redirect(url_for("render_page", page="login"))
 
-    try:
-        return render_template(f"{page}.html")
-    except TemplateNotFound:
-        # Only catch a MISSING template as 404 - a real template bug
-        # should surface as a loud 500, not look like "page not found".
-        return render_template("404.html"), 404
+    # admin.html is for admins only: visitors who aren't logged in go to the
+    # login page, and logged-in users who aren't admins are turned away.
+    if page == "admin":
+        if "user_id" not in session:
+            return redirect(url_for("render_page", page="login"))
+        if not is_admin_user(session["user_id"]):
+            return "Forbidden.", 403
+
+    html_path = Path(app.root_path) / f"{page}.html"
+    if not html_path.is_file():
+        return "Page not found.", 404
+    return send_from_directory(app.root_path, html_path.name)
+
+
+@app.route("/css/<path:filename>")
+def serve_css(filename):
+    """Serve the existing CSS files while keeping them inside the css folder."""
+    return send_from_directory(Path(app.root_path) / "css", filename)
+
+
+@app.route("/js/<path:filename>")
+def serve_javascript(filename):
+    """Serve the existing frontend scripts from the project's js folder."""
+    return send_from_directory(Path(app.root_path) / "js", filename)
 
 
 # --- Guest calculator (FR1) ------------------------------------------
@@ -151,11 +242,28 @@ def api_guest_calculate():
     processed.sort(key=lambda item: item["monthly_kwh"], reverse=True)  # biggest users first (FR10)
     top_consumers = processed[:3]
 
+    # Optional: price the household total with one of the Gauteng tariffs
+    # (block rates + fixed monthly charge). Leave "municipality" out and the
+    # flat tariff_rate above is used, exactly as before. Per-appliance costs
+    # always use the flat rate, because blocks apply to the whole bill.
+    total_monthly_cost = round(total_monthly_kwh * tariff, 2)
+    tariff_breakdown = None
+    municipality = str(data.get("municipality") or "").strip()
+    if municipality:
+        try:
+            tariff_breakdown = calculate_tariff_cost(
+                total_monthly_kwh, municipality, data.get("three_phase") is True
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        total_monthly_cost = tariff_breakdown["total_cost"]
+
     return jsonify({
         "success": True,
         "tariff_rate": tariff,
         "total_monthly_kwh": round(total_monthly_kwh, 2),
-        "total_monthly_cost": round(total_monthly_kwh * tariff, 2),
+        "total_monthly_cost": total_monthly_cost,
+        "tariff_breakdown": tariff_breakdown,
         "top_consumers": top_consumers,
         "all_appliances": processed,
         "recommendations": generate_recommendations(top_consumers),  # FR11, simple version
@@ -166,52 +274,116 @@ def api_guest_calculate():
 
 @app.route("/api/auth/register", methods=["POST"])
 def api_register():
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    email = (data.get("email") or "").strip()
-    password = (data.get("password") or "").strip()
+    """Create an account and sign the new user in immediately.
 
-    if not all([username, email, password]):
-        return jsonify({"error": "Username, email, and password are required."}), 400
+    The existing frontend asks for a full name, email and password, but it does
+    not have a separate username field. Therefore the username is generated
+    from the email address when one is not supplied by an API caller.
+    """
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+    full_name = (data.get("full_name") or data.get("name") or "").strip()
+    requested_username = (data.get("username") or "").strip()
+
+    if not email or not password:
+        return jsonify({"error": "Email and password are required."}), 400
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
+    if "@" not in email or email.startswith("@") or email.endswith("@"):
+        return jsonify({"error": "Please enter a valid email address."}), 400
 
-    # ilike() = case-insensitive, so "Bob" can't duplicate an existing "bob".
-    existing = User.query.filter(
-        (User.username.ilike(username)) | (User.email.ilike(email))
-    ).first()
-    if existing:
-        return jsonify({"error": "Username or email is already taken."}), 409
+    # Do not allow the same email address with different capitalisation.
+    existing_email = User.query.filter(User.email.ilike(email)).first()
+    if existing_email:
+        return jsonify({"error": "An account with this email already exists. Please log in."}), 409
+
+    # The frontend has no username field. Generate a unique username from the
+    # email's local part, adding a number only when that name is already used.
+    if requested_username:
+        username = requested_username
+        existing_username = User.query.filter(User.username.ilike(username)).first()
+        if existing_username:
+            return jsonify({"error": "That username is already taken."}), 409
+    else:
+        base_username = email.split("@", 1)[0].strip().lower()
+        base_username = re.sub(r"[^a-z0-9_.-]+", ".", base_username).strip("._-")
+        if not base_username:
+            base_username = "user"
+        username = base_username
+        suffix = 2
+        while User.query.filter(User.username.ilike(username)).first():
+            username = f"{base_username}{suffix}"
+            suffix += 1
 
     try:
         user = User(username=username, email=email)
         user.set_password(password)
         db.session.add(user)
-        db.session.flush()  # gives us user.id before commit, so we can use it below
+        db.session.flush()  # Obtain the user ID before creating the household.
 
-        db.session.add(Household(user_id=user.id, name=f"{username}'s Home", tariff_rate=DEFAULT_TARIFF_RATE))
+        # A household is created at registration so later setup pages can save
+        # preferences without creating duplicate households.
+        household_name = f"{full_name}'s Home" if full_name else f"{username}'s Home"
+        db.session.add(
+            Household(
+                user_id=user.id,
+                name=household_name,
+                tariff_rate=DEFAULT_TARIFF_RATE,
+            )
+        )
         db.session.commit()
-        return jsonify({"message": "Registration successful! You can now log in."}), 201
+
+        # Registration must establish the same Flask session as login. Without
+        # this, /household.html and /appliances.html redirect straight to login.
+        session.clear()
+        session["user_id"] = user.id
+        session["username"] = user.username
+
+        return jsonify({
+            "message": "Registration successful!",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+            },
+        }), 201
     except Exception:
         db.session.rollback()
-        app.logger.exception("Registration failed")  # log the real error, keep the reply generic
+        app.logger.exception("Registration failed")
         return jsonify({"error": "Registration failed. Please try again."}), 500
 
 
 @app.route("/api/auth/login", methods=["POST"])
 def api_login():
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    password = (data.get("password") or "").strip()
+    """Sign in by email or username and create a server-side session cookie."""
+    data = request.get_json(silent=True) or {}
+    identifier = (data.get("email") or data.get("username") or "").strip()
+    password = data.get("password") or ""
 
-    user = User.query.filter_by(username=username).first()
+    if not identifier or not password:
+        return jsonify({"error": "Email/username and password are required."}), 400
 
-    # Same error message either way - don't give away which usernames exist.
+    # The HTML login form asks for an email, while older API clients may send
+    # a username. Supporting both keeps the frontend and existing API compatible.
+    user = User.query.filter(
+        (User.email.ilike(identifier)) | (User.username.ilike(identifier))
+    ).first()
+
     if user and user.check_password(password):
-        session["user_id"], session["username"] = user.id, user.username
-        return jsonify({"message": "Login successful!"}), 200
+        session.clear()
+        session["user_id"] = user.id
+        session["username"] = user.username
+        return jsonify({
+            "message": "Login successful!",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+            },
+        }), 200
 
-    return jsonify({"error": "Invalid username or password."}), 401
+    return jsonify({"error": "Invalid email/username or password."}), 401
 
 
 @app.route("/api/auth/logout", methods=["POST"])
@@ -358,25 +530,204 @@ def api_dashboard():
     top_consumers = processed[:3]
     weekly_logs = WeeklyLog.query.filter_by(user_id=user_id).order_by(WeeklyLog.week_number).all()
 
+    # Optional: /api/dashboard?municipality=City of Tshwane (add &three_phase=true
+    # where it applies) prices the total with that Gauteng tariff. Without it the
+    # household's saved flat tariff_rate is used, exactly as before.
+    total_monthly_cost = round(total_monthly_kwh * household.tariff_rate, 2)
+    tariff_breakdown = None
+    municipality = (request.args.get("municipality") or "").strip()
+    if municipality:
+        try:
+            tariff_breakdown = calculate_tariff_cost(
+                total_monthly_kwh,
+                municipality,
+                request.args.get("three_phase", "").lower() == "true",
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        total_monthly_cost = tariff_breakdown["total_cost"]
+
     return jsonify({
         "household": household.to_dict(),
         "appliances": processed,
         "total_monthly_kwh": round(total_monthly_kwh, 2),
-        "total_monthly_cost": round(total_monthly_kwh * household.tariff_rate, 2),
+        "total_monthly_cost": total_monthly_cost,
+        "tariff_breakdown": tariff_breakdown,
         "top_consumers": top_consumers,
         "recommendations": generate_recommendations(top_consumers),
         "weekly_logs": [log.to_dict() for log in weekly_logs],
     }), 200
 
 
-# --- Not built yet, on purpose (FR9, FR13, FR15) ------------------------
-# Predicting next month's usage needs a trained regression model, which
-# doesn't exist yet. Planned routes, for whenever it's ready:
-#   GET  /api/predict            -> predicted usage/cost
-#   POST /api/predict/retrain    -> retrain on new data
-#   GET  /api/predict/accuracy   -> report Mean Absolute Error
-# All three will skip weeks flagged unusual (FR7) - that's why
-# WeeklyLog.is_unusual_week is already being recorded today.
+# --- Admin dashboard ------------------------------------------------------
+# Admin-only view of who has signed up: usernames, emails and the total count.
+# Passwords, ids, households and appliances are deliberately never included.
+
+@app.route("/api/admin/dashboard", methods=["GET"])
+@admin_required
+def api_admin_dashboard():
+    """Return the total number of users plus each user's username and email."""
+    users = User.query.order_by(User.id).all()
+    return jsonify({
+        "total_users": len(users),
+        "users": [{"username": user.username, "email": user.email} for user in users],
+    }), 200
+
+
+# --- Public Stats SA ML API (FR9, FR13, FR15) ---------------------------
+# These endpoints use public national/provincial statistics. They do not
+# require login because the predictions do not use private household data.
+# Training is intentionally NOT exposed as a public HTTP endpoint. Run
+# `python calculations.py --train-ml` from the project folder when the data
+# needs to be retrained. The saved models are then loaded for each prediction.
+
+
+def ml_resources_error(error: Exception):
+    """Return a safe, helpful response when data or trained models are missing."""
+    # Log the technical detail for the developer, but don't expose file paths
+    # or a Python traceback to the caller of the API.
+    app.logger.warning("ML resource unavailable: %s", error)
+    return jsonify({
+        "success": False,
+        "error": (
+            "ML data or trained models are not available yet. Check that the "
+            "Stats SA CSV files are in the project's data/ folder, then run "
+            "`python calculations.py --train-ml` to train and save the models."
+        ),
+    }), 503
+
+
+def ml_prediction_error(error: Exception):
+    """Log an unexpected prediction problem and return a generic API error."""
+    app.logger.exception("ML prediction failed", exc_info=error)
+    return jsonify({
+        "success": False,
+        "error": "The model could not create this prediction. Please try again later.",
+    }), 500
+
+
+@app.route("/api/ml/geographies", methods=["GET"])
+def api_ml_geographies():
+    """List the geography names accepted by the regional ML endpoints."""
+    try:
+        # Read the canonical names from the supplied CSV instead of maintaining
+        # a second hard-coded list that could become stale when data changes.
+        data = load_distribution_data(DEFAULT_DATA_DIR)
+        geographies = sorted(data["geography"].dropna().astype(str).unique().tolist())
+        latest_observation = data["date"].max().strftime("%Y-%m")
+        return jsonify({
+            "success": True,
+            "geographies": geographies,
+            "latest_observation": latest_observation,
+            "source": "Statistics South Africa, publication P4141",
+        }), 200
+    except (FileNotFoundError, PermissionError) as error:
+        return ml_resources_error(error)
+    except Exception as error:
+        return ml_prediction_error(error)
+
+
+@app.route("/api/ml/forecast", methods=["GET"])
+def api_ml_distribution_forecast():
+    """Forecast next month's published electricity distribution for an area.
+
+    Example: GET /api/ml/forecast?geography=Gauteng
+    The response target is GWh, not an individual household's kWh.
+    """
+    geography = (request.args.get("geography") or "").strip()
+    if not geography:
+        return jsonify({
+            "success": False,
+            "error": "The geography query parameter is required.",
+            "example": "/api/ml/forecast?geography=Gauteng",
+        }), 400
+
+    try:
+        result = predict_distribution_next_month(geography=geography)
+        return jsonify({"success": True, **result}), 200
+    except (FileNotFoundError, PermissionError) as error:
+        return ml_resources_error(error)
+    except ValueError as error:
+        # Invalid geography is a user input error. Other feature-preparation
+        # ValueErrors are returned as a validation/unavailable response.
+        if str(error).startswith("Unknown geography"):
+            return jsonify({"success": False, "error": str(error)}), 400
+        app.logger.warning("Could not prepare regional forecast: %s", error)
+        return jsonify({
+            "success": False,
+            "error": "There is not enough valid history to create this forecast.",
+        }), 422
+    except Exception as error:
+        return ml_prediction_error(error)
+
+
+@app.route("/api/ml/production-forecast", methods=["GET"])
+def api_ml_production_forecast():
+    """Forecast the national ELEKIN11 production index for the next month."""
+    try:
+        result = predict_production_index_next_month()
+        return jsonify({"success": True, **result}), 200
+    except (FileNotFoundError, PermissionError) as error:
+        return ml_resources_error(error)
+    except ValueError as error:
+        app.logger.warning("Could not prepare production-index forecast: %s", error)
+        return jsonify({
+            "success": False,
+            "error": "There is not enough valid history to create the production forecast.",
+        }), 422
+    except Exception as error:
+        return ml_prediction_error(error)
+
+
+@app.route("/api/ml/high-demand", methods=["GET"])
+def api_ml_high_demand():
+    """Estimate the probability of higher-than-usual electricity distribution.
+
+    This is not a load-shedding, power-shortage or outage prediction.
+    Example: GET /api/ml/high-demand?geography=Gauteng
+    """
+    geography = (request.args.get("geography") or "").strip()
+    if not geography:
+        return jsonify({
+            "success": False,
+            "error": "The geography query parameter is required.",
+            "example": "/api/ml/high-demand?geography=Gauteng",
+        }), 400
+
+    try:
+        result = predict_high_demand_probability(geography=geography)
+        return jsonify({"success": True, **result}), 200
+    except (FileNotFoundError, PermissionError) as error:
+        return ml_resources_error(error)
+    except ValueError as error:
+        if str(error).startswith("Unknown geography"):
+            return jsonify({"success": False, "error": str(error)}), 400
+        app.logger.warning("Could not prepare high-demand prediction: %s", error)
+        return jsonify({
+            "success": False,
+            "error": "There is not enough valid history to create this classification.",
+        }), 422
+    except Exception as error:
+        return ml_prediction_error(error)
+
+
+@app.route("/api/ml/metrics", methods=["GET"])
+def api_ml_metrics():
+    """Return real evaluation metrics written by the training script."""
+    metrics_path = Path(DEFAULT_MODEL_DIR) / "metrics.json"
+    if not metrics_path.exists():
+        return ml_resources_error(FileNotFoundError("models/metrics.json not found"))
+
+    try:
+        with metrics_path.open("r", encoding="utf-8") as metrics_file:
+            report = json.load(metrics_file)
+        return jsonify({"success": True, **report}), 200
+    except (OSError, json.JSONDecodeError) as error:
+        app.logger.exception("Could not read the saved ML metrics report")
+        return jsonify({
+            "success": False,
+            "error": "The saved metrics report could not be read. Run ML training again.",
+        }), 500
 
 
 if __name__ == "__main__":

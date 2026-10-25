@@ -1,0 +1,123 @@
+{
+  "source": "Statistics South Africa, publication P4141",
+  "distribution_data_cutoff": "2026-06",
+  "production_data_cutoff": "2026-06",
+  "models": {
+    "distribution_regression": {
+      "target": "Monthly electricity distribution",
+      "units": "Gigawatt-hours (GWh)",
+      "selected_model": "random_forest",
+      "validation_period": {
+        "start": "2026-01",
+        "end": "2026-03"
+      },
+      "test_period": {
+        "start": "2026-04",
+        "end": "2026-06"
+      },
+      "candidate_validation_metrics": {
+        "ridge": {
+          "mae": 639.4905,
+          "rmse": 674.9708,
+          "r2": -8.6626
+        },
+        "random_forest": {
+          "mae": 485.1187,
+          "rmse": 531.4976,
+          "r2": -4.9914
+        }
+      },
+      "test_metrics": {
+        "mae": 397.4505,
+        "rmse": 452.7243,
+        "r2": -0.8076
+      },
+      "seasonal_naive_baseline_test_metrics": {
+        "mae": 91.6667,
+        "rmse": 110.5034,
+        "r2": 0.8923
+      },
+      "per_geography_test_metrics": {
+        "Gauteng": {
+          "mae": 397.4505,
+          "rmse": 452.7243,
+          "r2": -0.8076
+        }
+      },
+      "test_observations": 3
+    },
+    "production_index_regression": {
+      "target": "National physical volume of electricity production index (ELEKIN11)",
+      "units": "Index points (base period 2019 = 100)",
+      "selected_model": "ridge",
+      "validation_period": {
+        "start": "2018-01",
+        "end": "2021-12"
+      },
+      "test_period": {
+        "start": "2022-01",
+        "end": "2026-06"
+      },
+      "candidate_validation_metrics": {
+        "ridge": {
+          "mae": 2.8862,
+          "rmse": 4.4493,
+          "r2": 0.3907
+        },
+        "random_forest": {
+          "mae": 3.1996,
+          "rmse": 4.926,
+          "r2": 0.2531
+        }
+      },
+      "test_metrics": {
+        "mae": 2.9993,
+        "rmse": 3.6783,
+        "r2": 0.5573
+      },
+      "seasonal_naive_baseline_test_metrics": {
+        "mae": 4.387,
+        "rmse": 5.1073,
+        "r2": 0.1464
+      },
+      "per_geography_test_metrics": {
+        "South Africa": {
+          "mae": 2.9993,
+          "rmse": 3.6783,
+          "r2": 0.5573
+        }
+      },
+      "test_observations": 54
+    },
+    "high_demand_classification": {
+      "target": "Monthly distribution above the geography's training-period 75th percentile",
+      "units": "Class (0 = usual range, 1 = higher than usual)",
+      "model": "random_forest_classifier",
+      "threshold_definition": "Value strictly above each geography's 75th percentile, computed on training rows only",
+      "thresholds_used_for_evaluation": {
+        "Gauteng": 4788.75
+      },
+      "train_end": "2025-12",
+      "test_period": {
+        "start": "2026-04",
+        "end": "2026-06"
+      },
+      "test_metrics": {
+        "accuracy": 0.3333,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": 0.75
+      },
+      "test_observations": 3,
+      "test_positive_rate": 0.6667
+    }
+  },
+  "notes": [
+    "The regional distribution target is measured in GWh.",
+    "ELEKIN11 is an index with base period 2019=100, not GWh or household kWh.",
+    "The high-demand classifier is not a load-shedding or outage predictor.",
+    "The household appliance calculator remains a rule-based estimate.",
+    "Final test metrics are calculated on later observations not used to select a regressor."
+  ]
+}
