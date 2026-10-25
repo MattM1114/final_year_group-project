@@ -167,6 +167,11 @@ function createMainHeader() {
             label: "Dashboard"
         },
         {
+            page: "household",
+            url: "household.html",
+            label: "Home Setup"
+        },
+        {
             page: "appliances",
             url: "appliances.html",
             label: "Appliances"
@@ -190,6 +195,11 @@ function createMainHeader() {
             page: "history",
             url: "history.html",
             label: "History"
+        },
+        {
+            page: "ml",
+            url: "ml.html",
+            label: "Reports"
         }
     ];
 
@@ -255,6 +265,8 @@ function createMainHeader() {
 
         </div>
 
+        <button type="button" class="logout-button" id="logoutButton">Log out</button>
+
         <button
             type="button"
             class="menu-button"
@@ -264,6 +276,37 @@ function createMainHeader() {
         </button>
     `;
 
+
+    // Show the Admin Dashboard only when Flask confirms this session is an admin.
+    const nav = document.querySelector("#mainNav");
+    if (nav && !data.user.guest) {
+        fetch("/api/admin/dashboard", { credentials: "same-origin" })
+            .then(function (response) {
+                if (response.ok && !nav.querySelector('a[href="admin.html"]')) {
+                    const link = document.createElement("a");
+                    link.href = "admin.html";
+                    link.textContent = "Admin Dashboard";
+                    if (currentPage === "admin") link.className = "active";
+                    nav.appendChild(link);
+                }
+            })
+            .catch(function () { /* Keep admin link hidden if the check fails. */ });
+    }
+
+    // Log out through Flask so the server session is cleared too.
+    const logoutButton = document.querySelector("#logoutButton");
+    logoutButton.addEventListener("click", async function () {
+        try {
+            await fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "same-origin"
+            });
+        } catch (error) {
+            console.error("Logout request failed:", error);
+        }
+        // Keep saved household information when logging out.
+        window.location.href = "login.html";
+    });
 
     // Open or close the navigation menu on smaller screens
     const menuButton = document.querySelector("#menuButton");

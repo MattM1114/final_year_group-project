@@ -151,7 +151,7 @@ def handle_errors(error):
 # prevents the page route from becoming a way to request arbitrary files.
 FRONTEND_PAGES = {
     "index", "register", "login", "household", "appliances",
-    "dashboard", "estimate", "weekly", "bills", "history", "admin",
+    "dashboard", "estimate", "weekly", "bills", "history", "admin", "ml",
 }
 
 
@@ -572,6 +572,78 @@ def api_admin_dashboard():
         "total_users": len(users),
         "users": [{"username": user.username, "email": user.email} for user in users],
     }), 200
+
+
+# --- Personal household ML forecast ------------------------------------
+@app.route("/api/ml/personal-forecast", methods=["POST"])
+@login_required
+def api_ml_personal_forecast():
+    """Predict this signed-in user's next-month kWh from their own bill history.
+
+    Only real kWh readings are accepted; cost-only bills and weekly appliance
+    estimates are not treated as actual meter readings. The browser sends only
+    the current user's saved bill records for this request.
+    """
+    payload = request.get_json(silent=True) or {}
+    bills = payload.get("bills", [])
+    if not isinstance(bills, list):
+        return jsonify({"error": "Bill history must be a list."}), 400
+
+    observations = []
+    for bill in bills:
+        if not isinstance(bill, dict):
+            continue
+        try:
+            kwh = float(bill.get("actualKwh", 0))
+            end_date = str(bill.get("periodEnd", ""))
+            if kwh <= 0 or not end_date:
+                continue
+            from datetime import date
+            parsed_date = date.fromisoformat(end_date)
+            observations.append((parsed_date, kwh))
+        except (TypeError, ValueError):
+            continue
+
+    # A single bill is not enough to learn a trend; require three distinct periods.
+    unique = {}
+    for period_end, kwh in observations:
+        unique[period_end] = kwh
+    observations = sorted(unique.items())
+    if len(observations) < 3:
+        return jsonify({
+            "success": True,
+            "ready": False,
+            "message": "Add at least 3 bills with actual kWh readings from different periods to create a personal forecast.",
+            "readings_used": len(observations),
+            "required_readings": 3,
+        }), 200
+
+    try:
+        import numpy as np
+        from sklearn.linear_model import LinearRegression
+        # Monthly time index: sorted actual bills form the household's own series.
+        x = np.arange(len(observations), dtype=float).reshape(-1, 1)
+        y = np.array([item[1] for item in observations], dtype=float)
+        model = LinearRegression().fit(x, y)
+        prediction = max(0.0, float(model.predict(np.array([[len(observations)]], dtype=float))[0]))
+        fitted = model.predict(x)
+        mae = float(np.mean(np.abs(y - fitted)))
+        last_period = observations[-1][0]
+        from datetime import date
+        next_month = (last_period.replace(day=1).replace(year=last_period.year + (last_period.month == 12), month=1 if last_period.month == 12 else last_period.month + 1)).isoformat()
+        return jsonify({
+            "success": True,
+            "ready": True,
+            "prediction_kwh": round(prediction, 1),
+            "next_period_from": next_month,
+            "readings_used": len(observations),
+            "mae_kwh": round(mae, 1),
+            "method": "Linear Regression",
+            "message": "Forecast generated from this account's own bill kWh readings. This is an estimate, not a guarantee."
+        })
+    except Exception:
+        app.logger.exception("Personal household forecast failed")
+        return jsonify({"error": "The personal forecast could not be calculated. Check that scikit-learn and NumPy are installed."}), 500
 
 
 # --- Public Stats SA ML API (FR9, FR13, FR15) ---------------------------
