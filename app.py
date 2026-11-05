@@ -19,13 +19,14 @@ bill-history records and a suitable bill database model.
 import json
 import os
 import re
+from datetime import date
 from functools import wraps
 from pathlib import Path
 
 from flask import Flask, request, jsonify, session, redirect, url_for, send_from_directory
 from flask_cors import CORS
 
-from database import db, init_db, User, Household, Appliance, WeeklyLog
+from database import db, init_db, User, Household, Appliance, WeeklyLog, BillRecord, PredictionRecord
 from calculations import (
     parse_appliance_data,
     calculate_metrics,
@@ -397,41 +398,117 @@ def api_logout():
 @app.route("/api/household", methods=["GET", "POST"])
 @login_required
 def api_household():
+    """Read or update the authenticated user's household profile."""
     household = get_or_create_household(session["user_id"])
 
     if request.method == "POST":
-        data = request.get_json() or {}
-        if "name" in data:
-            household.name = (data["name"] or "").strip() or household.name
-        if "tariff_rate" in data:
-            try:
+        data = request.get_json(silent=True) or {}
+        try:
+            if "name" in data:
+                name = str(data["name"] or "").strip()
+                if not name or len(name) > 120:
+                    raise ValueError("Household name must contain 1–120 characters.")
+                household.name = name
+            if "tariff_rate" in data:
                 tariff = float(data["tariff_rate"])
                 if tariff < 0:
-                    raise ValueError
+                    raise ValueError("Tariff rate cannot be negative.")
                 household.tariff_rate = tariff
-            except (ValueError, TypeError):
-                return jsonify({"error": "Tariff must be a non-negative number."}), 400
+            if "budget" in data:
+                budget = float(data["budget"])
+                if budget < 0:
+                    raise ValueError("Budget cannot be negative.")
+                household.budget = budget
+            if "municipality" in data:
+                household.municipality = str(data["municipality"] or "").strip() or None
+            if "occupants" in data:
+                occupants = int(data["occupants"])
+                if occupants < 1:
+                    raise ValueError("Occupants must be at least 1.")
+                household.occupants = occupants
+            if "property_type" in data:
+                household.property_type = str(data["property_type"] or "House")[:60]
+            if "rooms" in data:
+                rooms = int(data["rooms"])
+                if rooms < 1:
+                    raise ValueError("Rooms must be at least 1.")
+                household.rooms = rooms
+            if "electricity_type" in data:
+                household.electricity_type = str(data["electricity_type"] or "Prepaid")[:60]
+            db.session.commit()
+        except (ValueError, TypeError) as error:
+            db.session.rollback()
+            return jsonify({"error": str(error)}), 400
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Could not save household")
+            return jsonify({"error": "Could not save household information."}), 500
 
-        db.session.commit()
-        return jsonify({"message": "Household updated successfully!", "household": household.to_dict()}), 200
+        return jsonify({"message": "Household saved successfully.", "household": household.to_dict()}), 200
 
     return jsonify({"household": household.to_dict()}), 200
 
 
-@app.route("/api/household/weekly-log", methods=["POST"])
+@app.route("/api/weekly-logs", methods=["GET", "POST"])
 @login_required
-def api_weekly_log():
-    """Saves one week's log, with an is_unusual_week flag (FR6) for
-    holidays/guests etc, so those weeks can be excluded from training later (FR7)."""
-    data = request.get_json() or {}
+def api_weekly_logs():
+    """List, create or delete weekly consumption records for the signed-in user."""
+    user_id = session["user_id"]
+    if request.method == "GET":
+        logs = WeeklyLog.query.filter_by(user_id=user_id).order_by(
+            WeeklyLog.week_year, WeeklyLog.week_number
+        ).all()
+        return jsonify({"weekly_logs": [log.to_dict() for log in logs]}), 200
+
+    data = request.get_json(silent=True) or {}
     try:
-        week_number = int(data.get("week_number", 1))
-    except (ValueError, TypeError):
-        return jsonify({"error": "week_number must be a whole number."}), 400
+        week_start = date.fromisoformat(str(data.get("week_start_date", "")))
+        iso_year, week_number, _ = week_start.isocalendar()
+        total_kwh = float(data.get("total_kwh"))
+        if total_kwh < 0:
+            raise ValueError("Usage cannot be negative.")
+    except (TypeError, ValueError):
+        return jsonify({"error": "Provide a valid week_start_date and non-negative total_kwh."}), 400
+
+    existing = WeeklyLog.query.filter_by(
+        user_id=user_id, week_year=iso_year, week_number=week_number
+    ).first()
+    if existing:
+        return jsonify({"error": "That week has already been recorded."}), 409
 
     log = WeeklyLog(
-        user_id=session["user_id"],
+        user_id=user_id,
+        week_year=iso_year,
         week_number=week_number,
+        week_start_date=week_start,
+        total_kwh=total_kwh,
+        is_unusual_week=bool(data.get("is_unusual_week", False)),
+        notes=str(data.get("notes") or "")[:1000] or None,
+    )
+    try:
+        db.session.add(log)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not save weekly log")
+        return jsonify({"error": "Could not save weekly record."}), 500
+    return jsonify({"message": "Weekly record saved.", "log": log.to_dict()}), 201
+
+
+@app.route("/api/household/weekly-log", methods=["POST"])
+@login_required
+def api_weekly_log_legacy():
+    """Compatibility endpoint for older clients that only record week number/flag."""
+    data = request.get_json(silent=True) or {}
+    try:
+        week_number = int(data.get("week_number", 1))
+        if not 1 <= week_number <= 53:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "week_number must be between 1 and 53."}), 400
+    log = WeeklyLog(
+        user_id=session["user_id"], week_number=week_number,
+        week_year=int(data.get("week_year") or date.today().isocalendar().year),
         is_unusual_week=bool(data.get("is_unusual_week", False)),
     )
     try:
@@ -439,10 +516,79 @@ def api_weekly_log():
         db.session.commit()
     except Exception:
         db.session.rollback()
-        app.logger.exception("Failed to save weekly log")
-        return jsonify({"error": "Failed to create weekly log."}), 500
+        app.logger.exception("Could not save legacy weekly log")
+        return jsonify({"error": "Could not save weekly record."}), 500
+    return jsonify({"message": "Weekly record saved.", "log": log.to_dict()}), 201
 
-    return jsonify({"message": f"Week {log.week_number} logged successfully!", "log": log.to_dict()}), 201
+
+@app.route("/api/weekly-logs/<int:log_id>", methods=["DELETE"])
+@login_required
+def api_weekly_log_detail(log_id):
+    log = WeeklyLog.query.filter_by(id=log_id, user_id=session["user_id"]).first()
+    if not log:
+        return jsonify({"error": "Weekly record not found."}), 404
+    db.session.delete(log)
+    db.session.commit()
+    return jsonify({"message": "Weekly record deleted."}), 200
+
+
+@app.route("/api/bills", methods=["GET", "POST"])
+@login_required
+def api_bills():
+    """List and create electricity bill records owned by the current user."""
+    user_id = session["user_id"]
+    if request.method == "GET":
+        bills = BillRecord.query.filter_by(user_id=user_id).order_by(BillRecord.period_end).all()
+        return jsonify({"bills": [bill.to_dict() for bill in bills]}), 200
+
+    data = request.get_json(silent=True) or {}
+    try:
+        start_text = data.get("period_start")
+        end_text = data.get("period_end")
+        start = date.fromisoformat(start_text) if start_text else None
+        end = date.fromisoformat(end_text) if end_text else None
+        if start and end and end < start:
+            raise ValueError("The end date must not be before the start date.")
+        def optional_nonnegative(key):
+            raw = data.get(key)
+            if raw in (None, ""):
+                return None
+            value = float(raw)
+            if value < 0:
+                raise ValueError(f"{key} cannot be negative.")
+            return value
+        actual_kwh = optional_nonnegative("actual_kwh")
+        actual_cost = optional_nonnegative("actual_cost")
+        top_up = optional_nonnegative("top_up")
+        if all(value in (None, 0) for value in (actual_kwh, actual_cost, top_up)):
+            raise ValueError("Enter kWh usage, an amount paid or a prepaid top-up.")
+    except (TypeError, ValueError) as error:
+        return jsonify({"error": str(error) or "Please provide valid bill information."}), 400
+
+    bill = BillRecord(
+        user_id=user_id, period_start=start, period_end=end,
+        actual_kwh=actual_kwh, actual_cost=actual_cost, top_up=top_up,
+        notes=str(data.get("notes") or "")[:1000] or None,
+    )
+    try:
+        db.session.add(bill)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Could not save bill")
+        return jsonify({"error": "Could not save bill."}), 500
+    return jsonify({"message": "Bill saved successfully.", "bill": bill.to_dict()}), 201
+
+
+@app.route("/api/bills/<int:bill_id>", methods=["DELETE"])
+@login_required
+def api_bill_detail(bill_id):
+    bill = BillRecord.query.filter_by(id=bill_id, user_id=session["user_id"]).first()
+    if not bill:
+        return jsonify({"error": "Bill not found."}), 404
+    db.session.delete(bill)
+    db.session.commit()
+    return jsonify({"message": "Bill deleted successfully."}), 200
 
 
 # --- Appliances (FR4, FR5) ---------------------------------------------
@@ -460,6 +606,7 @@ def api_appliances():
         appliance = Appliance(
             user_id=user_id,
             name=appliance_data["name"],
+            category=str((request.get_json(silent=True) or {}).get("category") or "Other")[:80],
             wattage=appliance_data["wattage"],
             hours_per_day=appliance_data["hours"],
             days_per_week=appliance_data["days"],
@@ -499,6 +646,7 @@ def api_appliance_detail(appliance_id):
         return jsonify({"error": err}), 400
 
     appliance.name = appliance_data["name"]
+    appliance.category = str((request.get_json(silent=True) or {}).get("category") or appliance.category or "Other")[:80]
     appliance.wattage = appliance_data["wattage"]
     appliance.hours_per_day = appliance_data["hours"]
     appliance.days_per_week = appliance_data["days"]
@@ -581,28 +729,17 @@ def api_ml_personal_forecast():
     """Predict this signed-in user's next-month kWh from their own bill history.
 
     Only real kWh readings are accepted; cost-only bills and weekly appliance
-    estimates are not treated as actual meter readings. The browser sends only
-    the current user's saved bill records for this request.
+    estimates are not treated as actual meter readings. Records are loaded from
+    the authenticated user's BillRecord rows in SQLite.
     """
-    payload = request.get_json(silent=True) or {}
-    bills = payload.get("bills", [])
-    if not isinstance(bills, list):
-        return jsonify({"error": "Bill history must be a list."}), 400
-
+    # Read verified bill records from SQLite. Never accept another user's
+    # bill history from a browser-supplied request body.
+    bills = BillRecord.query.filter_by(user_id=session["user_id"]).all()
     observations = []
     for bill in bills:
-        if not isinstance(bill, dict):
+        if bill.actual_kwh is None or bill.actual_kwh <= 0 or bill.period_end is None:
             continue
-        try:
-            kwh = float(bill.get("actualKwh", 0))
-            end_date = str(bill.get("periodEnd", ""))
-            if kwh <= 0 or not end_date:
-                continue
-            from datetime import date
-            parsed_date = date.fromisoformat(end_date)
-            observations.append((parsed_date, kwh))
-        except (TypeError, ValueError):
-            continue
+        observations.append((bill.period_end, float(bill.actual_kwh)))
 
     # A single bill is not enough to learn a trend; require three distinct periods.
     unique = {}

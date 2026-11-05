@@ -268,14 +268,9 @@ function initialiseEntryPages() {
 
 
 // Set up the household page
-function initialiseHouseholdPage() {
-
+async function initialiseHouseholdPage() {
     const form = document.querySelector("#householdForm");
-
-    // Stop if this is not the household page
-    if (!form) {
-        return;
-    }
+    if (!form) return;
 
     const householdName = document.querySelector("#householdName");
     const occupants = document.querySelector("#occupants");
@@ -285,46 +280,52 @@ function initialiseHouseholdPage() {
     const municipality = document.querySelector("#municipality");
     const budget = document.querySelector("#budget");
 
-    const data = getEyeWattData();
-    const household = data.household || {};
+    try {
+        const result = await apiRequest("/api/household");
+        const h = result.household || {};
+        householdName.value = h.name || "Main Residence";
+        occupants.value = h.occupants ?? 3;
+        propertyType.value = h.property_type || "House";
+        rooms.value = h.rooms ?? 4;
+        electricityType.value = h.electricity_type || "Prepaid";
+        municipality.value = h.municipality || "";
+        budget.value = h.budget ?? 1200;
+    } catch (error) {
+        showToast("Could not load household information: " + error.message);
+        return;
+    }
 
-
-    // Display previously saved information
-    householdName.value = household.name || "";
-    occupants.value = household.occupants || 3;
-    propertyType.value = household.propertyType || "House";
-    rooms.value = household.rooms || 4;
-    electricityType.value = household.electricityType || "Prepaid";
-    municipality.value = household.municipality || "";
-    budget.value = household.budget || 1200;
-
-
-    // Save the household information
-    form.addEventListener("submit", function (event) {
-
+    form.addEventListener("submit", async function (event) {
         event.preventDefault();
-
-        data.household = {
-            name: householdName.value.trim(),
-            occupants: Number(occupants.value),
-            propertyType: propertyType.value,
-            rooms: Number(rooms.value),
-            electricityType: electricityType.value,
-            municipality: municipality.value,
-            budget: Number(budget.value)
-        };
-
-        saveEyeWattData(data);
-
-        window.location.href = "appliances.html";
-
+        const submit = form.querySelector('button[type="submit"]');
+        if (submit) submit.disabled = true;
+        try {
+            const result = await apiRequest("/api/household", "POST", {
+                name: householdName.value.trim(),
+                occupants: Number(occupants.value),
+                property_type: propertyType.value,
+                rooms: Number(rooms.value),
+                electricity_type: electricityType.value,
+                municipality: municipality.value,
+                budget: Number(budget.value)
+            });
+            const data = getEyeWattData();
+            data.household = { ...data.household, ...result.household,
+                propertyType: result.household.property_type,
+                electricityType: result.household.electricity_type };
+            saveEyeWattData(data);
+            showToast(result.message || "Household saved.");
+            window.location.href = "appliances.html";
+        } catch (error) {
+            showToast(error.message);
+        } finally {
+            if (submit) submit.disabled = false;
+        }
     });
-
 }
 
-
 // Set up the appliance page
-function initialiseAppliancePage() {
+async function initialiseAppliancePage() {
 
     const grid = document.querySelector("#applianceGrid");
 
@@ -346,9 +347,24 @@ function initialiseAppliancePage() {
     const customWatts = document.querySelector("#customWatts");
 
     const data = getEyeWattData();
-
-    if (!Array.isArray(data.appliances)) {
-        data.appliances = [];
+    try {
+        const result = await apiRequest("/api/appliances");
+        data.appliances = (result.appliances || []).map(a => {
+            let catalog = applianceCatalog.find(item => item.name.toLowerCase() === a.name.toLowerCase());
+            if (!catalog) {
+                catalog = { id: "custom-" + a.id, name: a.name, icon: "⚡", category: a.category || "Other",
+                    watts: Number(a.wattage), hours: Number(a.hours_per_day), days: Number(a.days_per_week) };
+                applianceCatalog.push(catalog);
+            }
+            return {
+                ...catalog, id: catalog.id, dbId: a.id, name: a.name,
+                category: a.category || catalog.category || "Other",
+                watts: Number(a.wattage), hours: Number(a.hours_per_day), days: Number(a.days_per_week)
+            };
+        });
+    } catch (error) {
+        showToast("Could not load appliances: " + error.message);
+        return;
     }
 
     let activeCategory = "All";
@@ -513,7 +529,7 @@ function initialiseAppliancePage() {
 
         selectButtons.forEach(function (button) {
 
-            button.addEventListener("click", function () {
+            button.addEventListener("click", async function () {
 
                 const card = button.closest(".appliance-card");
                 const applianceId = card.dataset.id;
@@ -524,26 +540,25 @@ function initialiseAppliancePage() {
                     }
                 );
 
-                if (selectedIndex >= 0) {
-
-                    data.appliances.splice(selectedIndex, 1);
-
-                } else {
-
-                    const appliance = applianceCatalog.find(
-                        function (item) {
-                            return item.id === applianceId;
-                        }
-                    );
-
-                    data.appliances.push({...appliance});
-
+                try {
+                    if (selectedIndex >= 0) {
+                        const selected = data.appliances[selectedIndex];
+                        await apiRequest(`/api/appliances/${selected.dbId}`, "DELETE");
+                        data.appliances.splice(selectedIndex, 1);
+                    } else {
+                        const appliance = applianceCatalog.find(item => item.id === applianceId);
+                        const saved = await apiRequest("/api/appliances", "POST", {
+                            name: appliance.name, category: appliance.category,
+                            wattage: appliance.watts, hours: appliance.hours, days: appliance.days
+                        });
+                        data.appliances.push({ ...appliance, dbId: saved.appliance.id });
+                    }
+                    saveEyeWattData(data);
+                    renderCards();
+                    updateSummary();
+                } catch (error) {
+                    showToast(error.message);
                 }
-
-                saveEyeWattData(data);
-
-                renderCards();
-                updateSummary();
 
             });
 
@@ -555,7 +570,7 @@ function initialiseAppliancePage() {
 
         controls.forEach(function (control) {
 
-            control.addEventListener("change", function () {
+            control.addEventListener("change", async function () {
 
                 const card = control.closest(".appliance-card");
 
@@ -563,14 +578,21 @@ function initialiseAppliancePage() {
                     card.dataset.id
                 );
 
-                appliance[control.dataset.field] = Number(
-                    control.value
-                );
-
-                saveEyeWattData(data);
-
-                renderCards();
-                updateSummary();
+                const previousValue = appliance[control.dataset.field];
+                appliance[control.dataset.field] = Number(control.value);
+                try {
+                    await apiRequest(`/api/appliances/${appliance.dbId}`, "PUT", {
+                        name: appliance.name, category: appliance.category,
+                        wattage: appliance.watts, hours: appliance.hours, days: appliance.days
+                    });
+                    saveEyeWattData(data);
+                    renderCards();
+                    updateSummary();
+                } catch (error) {
+                    appliance[control.dataset.field] = previousValue;
+                    showToast(error.message);
+                    renderCards();
+                }
 
             });
 
@@ -672,7 +694,7 @@ function initialiseAppliancePage() {
 
 
     // Add a custom appliance
-    customForm.addEventListener("submit", function (event) {
+    customForm.addEventListener("submit", async function (event) {
 
         if (
             event.submitter &&
@@ -693,10 +715,20 @@ function initialiseAppliancePage() {
             days: 7
         };
 
-        applianceCatalog.push(newAppliance);
-        data.appliances.push({...newAppliance});
-
-        saveEyeWattData(data);
+        try {
+            const saved = await apiRequest("/api/appliances", "POST", {
+                name: newAppliance.name, category: newAppliance.category,
+                wattage: newAppliance.watts, hours: newAppliance.hours, days: newAppliance.days
+            });
+            newAppliance.dbId = saved.appliance.id;
+            newAppliance.id = "custom-" + saved.appliance.id;
+            applianceCatalog.push(newAppliance);
+            data.appliances.push({ ...newAppliance });
+            saveEyeWattData(data);
+        } catch (error) {
+            showToast(error.message);
+            return;
+        }
 
         customDialog.close();
         customForm.reset();

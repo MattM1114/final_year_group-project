@@ -133,6 +133,10 @@ class Household(db.Model):
     # These fields preserve common frontend household preferences.
     municipality = db.Column(db.String(120), nullable=True)
     budget = db.Column(db.Float, nullable=True)
+    occupants = db.Column(db.Integer, nullable=True, default=3)
+    property_type = db.Column(db.String(60), nullable=True, default="House")
+    rooms = db.Column(db.Integer, nullable=True, default=4)
+    electricity_type = db.Column(db.String(60), nullable=True, default="Prepaid")
 
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(
@@ -155,6 +159,10 @@ class Household(db.Model):
             "budget": (
                 round(float(self.budget), 2) if self.budget is not None else None
             ),
+            "occupants": self.occupants,
+            "property_type": self.property_type,
+            "rooms": self.rooms,
+            "electricity_type": self.electricity_type,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
@@ -184,6 +192,7 @@ class Appliance(db.Model):
         index=True,
     )
     name = db.Column(db.String(120), nullable=False)
+    category = db.Column(db.String(80), nullable=True, default="Other")
     wattage = db.Column(db.Float, nullable=False)
     hours_per_day = db.Column(db.Float, nullable=False)
     days_per_week = db.Column(db.Float, nullable=False)
@@ -222,6 +231,7 @@ class Appliance(db.Model):
                 "id": self.id,
                 "user_id": self.user_id,
                 "name": self.name,
+                "category": self.category or "Other",
                 "wattage": float(self.wattage),
                 "hours_per_day": float(self.hours_per_day),
                 "days_per_week": float(self.days_per_week),
@@ -441,6 +451,31 @@ def init_db(app):
                 cursor.execute("PRAGMA foreign_keys=ON")
                 cursor.close()
 
-        # Creates missing tables. It intentionally does not delete data or
-        # attempt schema migrations on tables that already exist.
+        # Create any missing tables, then apply safe additive SQLite migrations.
+        # These ALTER TABLE statements only add columns; existing user records remain intact.
         db.create_all()
+        if db.engine.dialect.name == "sqlite":
+            from sqlalchemy import inspect
+
+            inspector = inspect(db.engine)
+            migrations = {
+                "households": {
+                    "occupants": "INTEGER DEFAULT 3",
+                    "property_type": "VARCHAR(60) DEFAULT 'House'",
+                    "rooms": "INTEGER DEFAULT 4",
+                    "electricity_type": "VARCHAR(60) DEFAULT 'Prepaid'",
+                },
+                "appliances": {
+                    "category": "VARCHAR(80) DEFAULT 'Other'",
+                },
+            }
+            with db.engine.begin() as connection:
+                for table_name, columns in migrations.items():
+                    if table_name not in inspector.get_table_names():
+                        continue
+                    existing = {column["name"] for column in inspector.get_columns(table_name)}
+                    for column_name, column_type in columns.items():
+                        if column_name not in existing:
+                            connection.exec_driver_sql(
+                                f'ALTER TABLE "{table_name}" ADD COLUMN "{column_name}" {column_type}'
+                            )

@@ -2,8 +2,47 @@
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Admin Dashboard | EyeWatt</title><link rel="stylesheet" href="css/main.css"><link rel="stylesheet" href="css/setup.css"></head>
 <body data-page="admin"><header id="mainHeader"></header><main class="page">
-<div class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>Admin Dashboard</h1><p>View registered EyeWatt accounts.</p></div><a href="dashboard.html" class="btn btn-secondary small">← Back to Dashboard</a></div>
-<section class="card" style="padding:1.5rem"><h2>Total users: <span id="totalUsers">—</span></h2><p id="adminError" class="form-error" aria-live="polite"></p>
-<div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>Username</th><th>Email</th></tr></thead><tbody id="userRows"></tbody></table></div></section>
+<div class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>Admin Dashboard</h1><p>View registered EyeWatt accounts and the data they have saved.</p></div><a href="dashboard.html" class="btn btn-secondary small">← Back to Dashboard</a></div>
+
+<p id="adminError" class="form-error" aria-live="polite"></p>
+
+<!-- Your own data (the currently logged-in admin) -->
+<section class="card" id="myDataCard" style="padding:1.5rem; margin-bottom:1.5rem; display:none">
+  <h2>Your data (as admin)</h2>
+  <p class="panel-note">Everything you have saved to the database under this account.</p>
+  <div id="myData"></div>
+</section>
+
+<!-- All users summary -->
+<section class="card" style="padding:1.5rem">
+  <h2>Total users: <span id="totalUsers">—</span></h2>
+
+  <div style="overflow-x:auto">
+    <table style="width:100%; text-align:left; border-collapse:collapse">
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Email</th>
+          <th>Household</th>
+          <th>Municipality</th>
+          <th>Tariff (R/kWh)</th>
+          <th>Budget (R)</th>
+          <th>Appliances</th>
+          <th>Bills</th>
+          <th>Weekly logs</th>
+          <th>Registered</th>
+        </tr>
+      </thead>
+      <tbody id="userRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- All users appliance details -->
+<section class="card" style="padding:1.5rem; margin-top:1.5rem">
+  <h2>All users — appliance details</h2>
+  <p class="panel-note">Expand a user to see the appliances they have saved.</p>
+  <div id="userDetails"></div>
+</section>
 
 </main><script src="js/common.js"></script><script src="js/admin.js"></script></body></html>

@@ -59,9 +59,15 @@ function drawBarChart(bars) {
 }
 
 
-function initialiseHistoryPage() {
-    const data = getEyeWattData();
+async function initialiseHistoryPage() {
     const content = document.querySelector("#historyContent");
+    let data;
+    try {
+        data = await loadEyeWattDataFromDatabase();
+    } catch (error) {
+        content.innerHTML = `<div class="card panel"><p class="form-error">${String(error.message).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}</p></div>`;
+        return;
+    }
 
     const weeks = [...data.weeks].sort(
         (a, b) => a.weekStart.localeCompare(b.weekStart)
@@ -174,22 +180,11 @@ function initialiseHistoryPage() {
         <div class="card panel">
             <h2>Your data</h2>
             <p class="panel-note">
-                Everything is saved in this browser only.
+                Your household records, weekly usage and bills are retrieved from your EyeWatt account database.
+                They remain available when you sign in again.
             </p>
-            <button type="button" class="btn btn-secondary small" id="clearData"
-                    style="color: var(--danger)">
-                Clear All Data
-            </button>
         </div>
     `;
-
-    // Clear everything and go back to the welcome page
-    document.querySelector("#clearData").addEventListener("click", function () {
-        if (confirm("Delete all EyeWatt data in this browser?")) {
-            localStorage.removeItem(EYEWATT_KEY);
-            window.location.href = "index.html";
-        }
-    });
 }
 
 initialiseHistoryPage();
