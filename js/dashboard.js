@@ -31,8 +31,16 @@ function chartSvg(items, valueKey, labelKey, colorClass = 'chart-bar') {
   return `<div class="chart-wrap"><svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Usage trend chart">${grid}${bars}</svg></div><p class="interactive-chart-note">Select a period above to change the report window. Hover or tap a bar to inspect its value.</p>`;
 }
 let DASHBOARD_PERIOD = 4;
-function initialiseDashboard() {
-  const data = getEyeWattData(), household = data.household, appliances = data.appliances || [], content = document.querySelector('#dashboardContent');
+async function initialiseDashboard() {
+  let data;
+  try {
+    data = await loadEyeWattDataFromDatabase();
+  } catch (error) {
+    const content = document.querySelector('#dashboardContent');
+    if (content) content.innerHTML = `<div class="card panel"><p class="form-error">${safeText(error.message)}</p></div>`;
+    return;
+  }
+  const household = data.household, appliances = data.appliances || [], content = document.querySelector('#dashboardContent');
   const firstName = (data.user.name || 'Guest').split(' ')[0];
   document.querySelector('#welcomeHeading').textContent = `Hello, ${firstName}`;
   document.querySelector('#householdSummary').textContent = `${household.name} · ${household.occupants} people · ${household.municipality || 'No provider selected'}`;
@@ -91,8 +99,8 @@ initialiseDashboard();
   const note = document.getElementById('dashboardPredictionNote');
   if (!value || !note) return;
   try {
-    const saved = getEyeWattData();
-    const response = await fetch('/api/ml/personal-forecast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ bills: Array.isArray(saved.bills) ? saved.bills : [] }) });
+    const saved = await loadEyeWattDataFromDatabase();
+    const response = await fetch('/api/ml/personal-forecast', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({}) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Prediction unavailable');
     if (result.ready) {

@@ -28,6 +28,61 @@ const EYEWATT_DEFAULTS = {
 };
 
 
+
+// All authenticated user data is loaded from Flask/SQLite. localStorage is only
+// a temporary UI cache and is never treated as the authoritative account store.
+async function apiRequest(url, method = "GET", data = null) {
+    const options = {
+        method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }
+    };
+    if (data !== null) options.body = JSON.stringify(data);
+    const response = await fetch(url, options);
+    let result = {};
+    try { result = await response.json(); } catch (_) { result = {}; }
+    if (!response.ok) {
+        if (response.status === 401) {
+            window.location.href = "login.html";
+        }
+        throw new Error(result.error || `Request failed (${response.status}).`);
+    }
+    return result;
+}
+
+async function loadEyeWattDataFromDatabase() {
+    const [householdResult, applianceResult, weeklyResult, billResult] = await Promise.all([
+        apiRequest("/api/household"),
+        apiRequest("/api/appliances"),
+        apiRequest("/api/weekly-logs"),
+        apiRequest("/api/bills")
+    ]);
+    const data = getEyeWattData();
+    const h = householdResult.household || {};
+    data.household = {
+        ...data.household, name: h.name || "Main Residence",
+        municipality: h.municipality || "", budget: Number(h.budget) || 0,
+        tariffRate: Number(h.tariff_rate) || 0, occupants: Number(h.occupants) || 3,
+        propertyType: h.property_type || "House", rooms: Number(h.rooms) || 4,
+        electricityType: h.electricity_type || "Prepaid"
+    };
+    data.appliances = (applianceResult.appliances || []).map(a => ({
+        id: String(a.id), dbId: a.id, name: a.name, category: a.category || "Other",
+        watts: Number(a.wattage), hours: Number(a.hours_per_day), days: Number(a.days_per_week)
+    }));
+    data.weeks = (weeklyResult.weekly_logs || []).map(w => ({
+        id: w.id, weekStart: w.week_start_date || "",
+        kwh: Number(w.total_kwh) || 0, unusual: Boolean(w.is_unusual_week), notes: w.notes || ""
+    }));
+    data.bills = (billResult.bills || []).map(b => ({
+        id: b.id, periodStart: b.period_start || "", periodEnd: b.period_end || "",
+        actualKwh: Number(b.actual_kwh) || 0, actualCost: Number(b.actual_cost) || 0,
+        topUp: Number(b.top_up) || 0
+    }));
+    saveEyeWattData(data); // cache for existing UI components; SQLite remains authoritative.
+    return data;
+}
+
 // Get saved EyeWatt information from the browser
 function getEyeWattData() {
 

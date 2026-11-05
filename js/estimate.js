@@ -1,5 +1,7 @@
-function initialiseEstimatePage() {
-    const data = getEyeWattData();
+async function initialiseEstimatePage() {
+    let data;
+    try { data = await loadEyeWattDataFromDatabase(); }
+    catch (error) { const target = document.querySelector("#estimateRows"); if (target) target.innerHTML = `<tr><td colspan="6">${String(error.message)}</td></tr>`; return; }
     const tableBody = document.querySelector("#estimateRows");
     const selectedTariff = document.querySelector("#selectedTariff");
     const tariffIntro = document.querySelector("#tariffIntro");
@@ -68,14 +70,25 @@ function initialiseEstimatePage() {
         }).join("");
     }
 
-    tableBody.addEventListener("change", function (event) {
+    tableBody.addEventListener("change", async function (event) {
         const field = event.target.dataset.field;
         if (!field) return;
         const row = event.target.closest("tr");
         const appliance = data.appliances[row.dataset.index];
+        const previous = appliance[field];
         appliance[field] = Number(event.target.value);
-        saveEyeWattData(data);
-        render();
+        try {
+            await apiRequest(`/api/appliances/${appliance.dbId}`, "PUT", {
+                name: appliance.name, category: appliance.category,
+                wattage: appliance.watts, hours: appliance.hours, days: appliance.days
+            });
+            saveEyeWattData(data);
+            render();
+        } catch (error) {
+            appliance[field] = previous;
+            showToast(error.message);
+            render();
+        }
     });
 
     explainTariff();
