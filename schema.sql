@@ -1,3 +1,4 @@
+-- database: :memory:
 -- =====================================================================
 -- EyeWatt: Household Electricity Consumption and Cost Prediction System
 -- SQLite schema aligned with the SQLAlchemy models in database.py.
@@ -135,7 +136,8 @@ CREATE TABLE IF NOT EXISTS bill_records (
 
 CREATE INDEX IF NOT EXISTS ix_bill_records_user_id ON bill_records (user_id);
 
--- ---------------------------------------------------------------------
+-- -----------------------
+----------------------------------------------
 -- PREDICTION RECORDS
 -- Supports public electricity forecasts as well as future user-specific
 -- forecasts. user_id is nullable because public forecasts do not belong
