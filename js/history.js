@@ -1,3 +1,4 @@
+
 // Show a date like 05 Oct
 function shortDate(dateText) {
     return new Date(dateText + "T00:00:00").toLocaleDateString("en-ZA", {
@@ -62,18 +63,27 @@ function drawBarChart(bars) {
 async function initialiseHistoryPage() {
     const content = document.querySelector("#historyContent");
     let data;
+
     try {
         data = await loadEyeWattDataFromDatabase();
     } catch (error) {
-        content.innerHTML = `<div class="card panel"><p class="form-error">${String(error.message).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}</p></div>`;
+        content.innerHTML = `
+            <div class="card panel">
+                <p class="form-error">${String(error.message).replace(/[&<>"']/g, ch => ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;"
+                }[ch]))}</p>
+            </div>
+        `;
         return;
     }
 
     const weeks = [...data.weeks].sort(
         (a, b) => a.weekStart.localeCompare(b.weekStart)
     );
-
-    const estimateKwh = calculateTotalKwh(data.appliances);
 
     // Average of normal weeks
     const normalWeeks = weeks.filter(week => !week.unusual);
@@ -107,46 +117,10 @@ async function initialiseHistoryPage() {
         `;
     }
 
-    // Estimate versus actual chart (latest 4 bills with kWh)
-    const billsWithKwh = [...data.bills]
-        .filter(bill => bill.actualKwh > 0)
-        .sort((a, b) => a.periodEnd.localeCompare(b.periodEnd))
-        .slice(-4);
+    // Count bills that include actual kWh readings
+    const billsWithKwh = data.bills.filter(bill => bill.actualKwh > 0);
 
-    let billsHtml = `
-        <p class="panel-note">Add a bill with the kWh used to compare it.</p>
-        <a href="bills.html" class="btn btn-primary small">Add a Bill</a>
-    `;
-
-    if (billsWithKwh.length > 0) {
-        const bars = [];
-
-        billsWithKwh.forEach(bill => {
-            const month = shortDate(bill.periodEnd);
-
-            bars.push({
-                label: month + " est.",
-                value: estimateKwh,
-                className: "bar-estimate"
-            });
-
-            bars.push({
-                label: month + " act.",
-                value: bill.actualKwh,
-                className: "bar-actual"
-            });
-        });
-
-        billsHtml = `
-            <p class="panel-note">Your estimate compared with what you used.</p>
-            ${drawBarChart(bars)}
-            <div class="legend">
-                <span><i style="background:#d2ef7d"></i>Estimate</span>
-                <span><i style="background:#145b43"></i>Actual</span>
-            </div>
-        `;
-    }
-
+    // Display the history page
     content.innerHTML = `
         <section class="stat-grid">
             <div class="card stat-card">
@@ -154,11 +128,13 @@ async function initialiseHistoryPage() {
                 <strong>${weeks.length}</strong>
                 <span>${weeks.length - normalWeeks.length} marked unusual</span>
             </div>
+
             <div class="card stat-card">
                 <small>Bills recorded</small>
                 <strong>${data.bills.length}</strong>
                 <span>${billsWithKwh.length} with usage in kWh</span>
             </div>
+
             <div class="card stat-card">
                 <small>Average normal week</small>
                 <strong>${averageText}</strong>
@@ -166,22 +142,23 @@ async function initialiseHistoryPage() {
             </div>
         </section>
 
-        <section class="panel-grid section-gap">
+        <section class="section-gap">
             <div class="card panel">
-                <h2>Weekly usage</h2>
+                <h2>Weekly electricity usage</h2>
+                <p class="panel-note">
+                    See how much electricity your household uses each week.
+                    Unusual weeks are highlighted separately.
+                </p>
                 ${weeklyHtml}
-            </div>
-            <div class="card panel">
-                <h2>Estimate vs actual</h2>
-                ${billsHtml}
             </div>
         </section>
 
         <div class="card panel">
             <h2>Your data</h2>
             <p class="panel-note">
-                Your household records, weekly usage and bills are retrieved from your EyeWatt account database.
-                They remain available when you sign in again.
+                Your household records, weekly usage and bills are retrieved
+                from your EyeWatt account database. They remain available
+                when you sign in again.
             </p>
         </div>
     `;
