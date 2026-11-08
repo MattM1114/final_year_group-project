@@ -286,14 +286,16 @@ def api_register():
     password = data.get("password") or ""
     full_name = (data.get("full_name") or data.get("name") or "").strip()
     requested_username = (data.get("username") or "").strip()
-
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
-    if "@" not in email or email.startswith("@") or email.endswith("@"):
-        return jsonify({"error": "Please enter a valid email address."}), 400
-
+    email_pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+    if not re.fullmatch(email_pattern, email):
+        return jsonify({
+        "error": "Please enter a valid email address, for example name@gmail.com."
+    }), 400
+   
     # Do not allow the same email address with different capitalisation.
     existing_email = User.query.filter(User.email.ilike(email)).first()
     if existing_email:
@@ -391,6 +393,44 @@ def api_login():
 def api_logout():
     session.clear()
     return jsonify({"message": "Logged out successfully."}), 200
+
+@app.route("/api/auth/delete-account", methods=["DELETE"])
+@login_required
+def api_delete_account():
+    """Permanently delete the logged-in user's account and associated data."""
+
+    data = request.get_json(silent=True) or {}
+    password = data.get("password") or ""
+
+    user = db.session.get(User, session["user_id"])
+
+    if not user:
+        session.clear()
+        return jsonify({"error": "Account not found. Please log in again."}), 404
+
+    # Require the current password before permanent deletion.
+    if not user.check_password(password):
+        return jsonify({"error": "Incorrect password. Account was not deleted."}), 401
+
+    try:
+        # SQLAlchemy cascades deletion to this user's related records.
+        db.session.delete(user)
+        db.session.commit()
+
+        # End the user's login session.
+        session.clear()
+
+        return jsonify({
+            "message": "Your account and all associated data have been permanently deleted."
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Account deletion failed")
+        return jsonify({
+            "error": "Account deletion failed. Please try again."
+        }), 500
+
 
 
 # --- Household (FR3) --------------------------------------------------

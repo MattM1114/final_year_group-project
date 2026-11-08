@@ -4,11 +4,115 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reports & History | EyeWatt</title>
   <link rel="stylesheet" href="css/main.css"><link rel="stylesheet" href="css/setup.css"><link rel="stylesheet" href="css/dashboard.css">
+
+<style>
+  /* Reports page layout fixes */
+  .report-stat-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    margin: 24px 0;
+  }
+
+  .report-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 125px;
+    padding: 22px !important;
+  }
+
+  .report-stat small {
+    font-size: 14px;
+    color: #64748b;
+  }
+
+  .report-stat strong {
+    font-size: 28px;
+    line-height: 1.2;
+  }
+
+  .report-stat .panel-note {
+    font-size: 13px;
+  }
+
+  .panel-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-bottom: 22px;
+  }
+
+  .panel {
+    min-width: 0;
+    padding: 24px !important;
+  }
+
+  .panel h2 {
+    margin-top: 0;
+    margin-bottom: 8px;
+  }
+
+  .panel-note {
+    line-height: 1.6;
+  }
+
+  #actualPredictedChart,
+  #categoryChart {
+    width: 100%;
+    min-height: 260px;
+    overflow-x: auto;
+    margin-top: 18px;
+  }
+
+  .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 16px;
+  }
+
+  .report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .report-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  @media (max-width: 900px) {
+    .report-stat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 650px) {
+    .report-stat-grid,
+    .panel-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .report-stat {
+      min-height: 105px;
+    }
+
+    .report-actions {
+      width: 100%;
+    }
+  }
+</style>
+
 </head>
 <body data-page="ml">
   <header id="mainHeader"></header>
   <main class="page">
-    <div class="page-heading"><div><p class="eyebrow">PERSONAL ML · REPORTS & HISTORY</p><h1>Reports & History</h1><p>Review your electricity bills, compare model estimates with actual readings, and export your records.</p><p id="reportSubtitle" class="panel-note">Using records saved to your EyeWatt account/browser.</p></div><div class="report-actions"><button class="btn btn-primary small" id="exportCsv" type="button">Export CSV</button><a href="bills.html" class="btn btn-secondary small">Add a bill</a><a href="dashboard.html" class="btn btn-secondary small">← Dashboard</a></div></div>
+    <div class="page-heading"><div><p class="eyebrow">PERSONAL ML &middot; REPORTS &amp; HISTORY</p><p>Review your electricity bills, compare model estimates with actual readings, and export your records.</p><p id="reportSubtitle" class="panel-note">Using records saved to your EyeWatt account/browser.</p></div><div class="report-actions"><button class="btn btn-primary small" id="exportCsv" type="button">Export CSV</button><a href="bills.html" class="btn btn-secondary small">Add a bill</a><a href="dashboard.html" class="btn btn-secondary small">← Dashboard</a></div></div>
     <div id="mlStatus" class="ml-status" aria-live="polite">Loading your bill history…</div>
     <section class="report-stat-grid">
       <article class="card report-stat"><small>12-month total</small><strong id="totalCost">—</strong><span id="costComparison" class="panel-note">Actual recorded bill costs</span></article>
@@ -17,11 +121,23 @@
       <article class="card report-stat"><small>Model accuracy</small><strong id="modelAccuracy">—</strong><span id="accuracyNote" class="panel-note">Calculated only when comparable data exists</span></article>
     </section>
     <section class="panel-grid">
-      <article class="card panel"><h2>Actual vs predicted costs</h2><p class="panel-note">12 months · ZAR. Actual amounts come from your bills; predictions are shown only when a model estimate can be calculated.</p><div id="actualPredictedChart"><p class="empty-state">Add bills to build your report.</p></div><div class="chart-legend"><span><i class="legend-dot" style="background:#21875c"></i>Actual cost</span><span><i class="legend-dot" style="background:#4f8edc"></i>Model estimate</span></div></article>
+      <article class="card panel"><h2>Compare your recorded electricity bills with the estimates available for each month.</p><div id="actualPredictedChart"><p class="empty-state">Add bills to build your report.</p></div><div class="chart-legend"><span><i class="legend-dot" style="background:#21875c"></i>Actual bill cost</span><span><i class="legend-dot" style="background:#4f8edc"></i>Model estimate</span></div></article>
       <article class="card panel"><h2>Monthly spend by category</h2><p class="panel-note">Current estimated appliance spend by category. Historical category totals are not inferred from bills.</p><div id="categoryChart"><p class="empty-state">Add appliances to see category spend.</p></div></article>
     </section>
     <section class="card panel"><div class="page-heading"><div><h2>Billing history</h2><p class="panel-note">Actual amounts and kWh are from your records. Model estimates and accuracy are clearly marked as estimates.</p></div><label>Show <select id="historyRange"><option value="12">12 months</option><option value="6">6 months</option><option value="all">All records</option></select></label></div><div id="billingTable" class="report-table-wrap"><p class="empty-state">No billing records yet.</p></div></section>
-    <section class="card panel"><h2>How to read this report</h2><ul><li>EyeWatt uses your own actual bill kWh readings for the personal Linear Regression forecast.</li><li>Historical fitted values are estimates from the model, not proof of future accuracy. Accuracy is only shown when there are enough actual readings to compare.</li><li>Only bills with actual kWh are used for the consumption model. Cost-only bills can still appear in the billing history.</li><li>To get a stronger forecast, enter actual kWh and bill amounts for each billing period.</li></ul><p id="modelDetails" class="panel-note"></p></section>
+    
+<section class="card panel">
+  <h2>Understanding your report</h2>
+  <ul>
+    <li><strong>Actual bill cost:</strong> The amount recorded from your electricity bill.</li>
+    <li><strong>Estimated cost:</strong> The amount calculated by EyeWatt using your household information.</li>
+    <li><strong>Personal forecast:</strong> EyeWatt uses your actual electricity readings to estimate your future consumption.</li>
+    <li><strong>Missing estimates:</strong> Some older bills may not have a saved estimate available.</li>
+    <li><strong>Better predictions:</strong> Regularly record your actual kWh readings and electricity bills.</li>
+  </ul>
+  <p id="modelDetails" class="panel-note"></p>
+</section>
+
   </main>
   <script src="js/common.js"></script><script src="js/ml.js"></script>
 </body></html>
