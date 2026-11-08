@@ -19,16 +19,13 @@ bill-history records and a suitable bill database model.
 import json
 import os
 import re
-import time
 from datetime import date
 from functools import wraps
 from pathlib import Path
 
 from flask import Flask, request, jsonify, session, redirect, url_for, send_from_directory
 from flask_cors import CORS
-from sqlalchemy import func
 
-import twofactor
 from database import db, init_db, User, Household, Appliance, WeeklyLog, BillRecord, PredictionRecord
 from calculations import (
     parse_appliance_data,
@@ -49,7 +46,7 @@ app = Flask(__name__)
 # --- Config -------------------------------------------------------
 app.config.update(
     SECRET_KEY=os.environ.get("SECRET_KEY", "dev-capstone-secret-key-2026"),
-    SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", "sqlite:///household_energy.db"),
+    SQLALCHEMY_DATABASE_URI="sqlite:///household_energy.db",
     SQLALCHEMY_TRACK_MODIFICATIONS=False,
     SESSION_COOKIE_HTTPONLY=True,   # JS can't read the session cookie (helps against XSS)
     SESSION_COOKIE_SAMESITE="Lax",  # fine as long as Flask serves the front end itself
@@ -127,19 +124,6 @@ def admin_required(f):
 
 
 # --- Errors & page routing ------------------------------------------
-
-@app.after_request
-def keep_pages_fresh(response):
-    """Make browsers re-check pages, scripts and styles on every load.
-
-    Without this a browser can keep using an OLD cached script after you update
-    the project, and the new backend then fails against the old page code.
-    "no-cache" still allows fast 304 replies, it just forces the check.
-    """
-    if request.path == "/" or request.path.endswith((".html", ".js", ".css")):
-        response.headers["Cache-Control"] = "no-cache"
-    return response
-
 
 @app.errorhandler(404)
 @app.errorhandler(500)
@@ -287,118 +271,15 @@ def api_guest_calculate():
     }), 200
 
 
-# --- Accounts (FR2) with two-factor sign-in --------------------------------
-#
-# Registering and logging in are now TWO steps:
-#   1. /api/auth/register or /api/auth/login checks the details, emails a
-#      6-digit code (see twofactor.py) and remembers who is "pending" in the
-#      session. The user is NOT logged in yet.
-#   2. /api/auth/verify takes the code. Only a correct code creates the real
-#      login session (session["user_id"]).
-# Registration uses the same code to prove the email address really exists.
-
-EMAIL_PATTERN = re.compile(
-    r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$"
-)
-PENDING_AUTH_MAX_AGE_SECONDS = 15 * 60  # time allowed to finish step 2
-
-
-def _start_pending_auth(user, purpose):
-    """Remember who is mid-way through signing in. This is NOT a login."""
-    session.clear()
-    session["pending_auth"] = {
-        "user_id": user.id,
-        "purpose": purpose,
-        "started": int(time.time()),
-    }
-
-
-def _get_pending_auth():
-    """Return (user, purpose) for a half-finished sign-in, or (None, None)."""
-    pending = session.get("pending_auth")
-    if not isinstance(pending, dict):
-        return None, None
-    if time.time() - int(pending.get("started", 0)) > PENDING_AUTH_MAX_AGE_SECONDS:
-        session.pop("pending_auth", None)
-        return None, None
-    if pending.get("purpose") not in twofactor.PURPOSES:
-        return None, None
-    user = db.session.get(User, pending.get("user_id"))
-    if user is None:
-        return None, None
-    return user, pending["purpose"]
-
-
-def _code_reply(user, purpose, message, delivery, resend_after, **extra):
-    """The JSON the front end needs to show the 'enter your code' step."""
-    return {
-        "message": message,
-        "code_required": True,
-        "purpose": purpose,
-        "email": twofactor.mask_email(user.email),
-        "delivery": delivery,  # "email", or "console" in DEV MODE (no SMTP set)
-        "code_length": twofactor.CODE_LENGTH,
-        "expires_in_minutes": twofactor.CODE_LIFETIME_MINUTES,
-        "resend_after": resend_after,
-        **extra,
-    }
-
-
-def _send_code_response(user, purpose, status_code, message, reuse_active_code=False):
-    """Create a code, email it and build the JSON reply for the front end.
-
-    reuse_active_code=True (used by register/login): if a valid code was sent
-    moments ago, don't error - just show the code box so they can enter it.
-    The explicit "resend" button leaves it False, so it reports the wait instead.
-    """
-    issued = twofactor.issue_code(user, purpose)
-    if issued.error:
-        if reuse_active_code and issued.already_sent:
-            return jsonify(_code_reply(
-                user, purpose,
-                "We already emailed you a code a moment ago. Enter it below, "
-                f"or wait {issued.retry_after} seconds to get a new one.",
-                twofactor.delivery_mode(), issued.retry_after, already_sent=True,
-            )), 200
-        return jsonify({"error": issued.error, "retry_after": issued.retry_after}), 429
-    try:
-        delivery = twofactor.send_code_email(user.email, issued.code, purpose)
-    except twofactor.EmailDeliveryError:
-        # Don't count a code that never arrived against the resend limits.
-        db.session.delete(issued.row)
-        db.session.commit()
-        return jsonify({
-            "error": "We couldn't send the code to that email address. "
-                     "Check it is correct and try again.",
-        }), 502
-    return jsonify(_code_reply(
-        user, purpose, message, delivery, twofactor.RESEND_COOLDOWN_SECONDS,
-    )), status_code
-
-
-@app.route("/api/auth/email-available", methods=["GET"])
-def api_email_available():
-    """Lets the sign-up form say 'already registered' before it is submitted."""
-    email = (request.args.get("email") or "").strip().lower()
-    if not EMAIL_PATTERN.match(email):
-        return jsonify({"valid": False, "available": False,
-                        "message": "Please enter a valid email address."}), 200
-    existing = User.query.filter(func.lower(User.email) == email).first()
-    taken = bool(existing and existing.email_verified)
-    return jsonify({
-        "valid": True,
-        "available": not taken,
-        "message": "An account with this email already exists. Please log in." if taken else "",
-    }), 200
-
+# --- Accounts (FR2) --------------------------------------------------
 
 @app.route("/api/auth/register", methods=["POST"])
 def api_register():
-    """Step 1 of sign-up: create the (unverified) account and email a code.
+    """Create an account and sign the new user in immediately.
 
-    The frontend asks for a full name, email and password but has no username
-    field, so a username is generated from the email unless one is supplied.
-    The user is only logged in after /api/auth/verify accepts the code.
+    The existing frontend asks for a full name, email and password, but it does
+    not have a separate username field. Therefore the username is generated
+    from the email address when one is not supplied by an API caller.
     """
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
@@ -409,143 +290,103 @@ def api_register():
         return jsonify({"error": "Email and password are required."}), 400
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
-    if not EMAIL_PATTERN.match(email):
-        return jsonify({"error": "Please enter a valid email address, for example name@gmail.com."}), 400
-
-    # func.lower(...) == email is an exact, case-insensitive match. (ilike would
-    # treat "_" and "%" in an address as wildcards and give false matches.)
-    existing = User.query.filter(func.lower(User.email) == email).first()
-    if existing and existing.email_verified:
+    email_pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
+    if not re.fullmatch(email_pattern, email):
+        return jsonify({
+        "error": "Please enter a valid email address, for example name@gmail.com."
+    }), 400
+   
+    # Do not allow the same email address with different capitalisation.
+    existing_email = User.query.filter(User.email.ilike(email)).first()
+    if existing_email:
         return jsonify({"error": "An account with this email already exists. Please log in."}), 409
 
-    try:
-        if existing:
-            # An earlier sign-up was never finished. Let the person who can read
-            # this inbox finish it: they get a new code and may pick a new password.
-            user = existing
-            user.set_password(password)
-            household = Household.query.filter_by(user_id=user.id).first()
-            if household and full_name:
-                household.name = f"{full_name}'s Home"
-        else:
-            if requested_username:
-                username = requested_username
-                if User.query.filter(func.lower(User.username) == username.lower()).first():
-                    return jsonify({"error": "That username is already taken."}), 409
-            else:
-                base_username = email.split("@", 1)[0].strip().lower()
-                base_username = re.sub(r"[^a-z0-9_.-]+", ".", base_username).strip("._-") or "user"
-                username = base_username
-                suffix = 2
-                while User.query.filter(func.lower(User.username) == username.lower()).first():
-                    username = f"{base_username}{suffix}"
-                    suffix += 1
+    # The frontend has no username field. Generate a unique username from the
+    # email's local part, adding a number only when that name is already used.
+    if requested_username:
+        username = requested_username
+        existing_username = User.query.filter(User.username.ilike(username)).first()
+        if existing_username:
+            return jsonify({"error": "That username is already taken."}), 409
+    else:
+        base_username = email.split("@", 1)[0].strip().lower()
+        base_username = re.sub(r"[^a-z0-9_.-]+", ".", base_username).strip("._-")
+        if not base_username:
+            base_username = "user"
+        username = base_username
+        suffix = 2
+        while User.query.filter(User.username.ilike(username)).first():
+            username = f"{base_username}{suffix}"
+            suffix += 1
 
-            user = User(username=username, email=email, email_verified=False)
-            user.set_password(password)
-            db.session.add(user)
-            db.session.flush()  # Obtain the user ID before creating the household.
-            household_name = f"{full_name}'s Home" if full_name else f"{username}'s Home"
-            db.session.add(Household(
-                user_id=user.id, name=household_name, tariff_rate=DEFAULT_TARIFF_RATE,
-            ))
+    try:
+        user = User(username=username, email=email)
+        user.set_password(password)
+        db.session.add(user)
+        db.session.flush()  # Obtain the user ID before creating the household.
+
+        # A household is created at registration so later setup pages can save
+        # preferences without creating duplicate households.
+        household_name = f"{full_name}'s Home" if full_name else f"{username}'s Home"
+        db.session.add(
+            Household(
+                user_id=user.id,
+                name=household_name,
+                tariff_rate=DEFAULT_TARIFF_RATE,
+            )
+        )
         db.session.commit()
+
+        # Registration must establish the same Flask session as login. Without
+        # this, /household.html and /appliances.html redirect straight to login.
+        session.clear()
+        session["user_id"] = user.id
+        session["username"] = user.username
+
+        return jsonify({
+            "message": "Registration successful!",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+            },
+        }), 201
     except Exception:
         db.session.rollback()
         app.logger.exception("Registration failed")
         return jsonify({"error": "Registration failed. Please try again."}), 500
 
-    _start_pending_auth(user, "register")
-    return _send_code_response(
-        user, "register", 201,
-        "Almost done! We've emailed you a 6-digit code to confirm your email address.",
-        reuse_active_code=True,
-    )
-
 
 @app.route("/api/auth/login", methods=["POST"])
 def api_login():
-    """Step 1 of login: check the password, then email a code (two-factor).
-
-    Accepts an email or a username. A correct password does NOT log anyone in
-    by itself - the session is only created by /api/auth/verify.
-    """
+    """Sign in by email or username and create a server-side session cookie."""
     data = request.get_json(silent=True) or {}
-    identifier = (data.get("email") or data.get("username") or "").strip().lower()
+    identifier = (data.get("email") or data.get("username") or "").strip()
     password = data.get("password") or ""
 
     if not identifier or not password:
         return jsonify({"error": "Email/username and password are required."}), 400
 
+    # The HTML login form asks for an email, while older API clients may send
+    # a username. Supporting both keeps the frontend and existing API compatible.
     user = User.query.filter(
-        (func.lower(User.email) == identifier) | (func.lower(User.username) == identifier)
+        (User.email.ilike(identifier)) | (User.username.ilike(identifier))
     ).first()
 
     if user and user.check_password(password):
-        _start_pending_auth(user, "login")
-        return _send_code_response(
-            user, "login", 200,
-            "Password accepted. We've emailed you a 6-digit code to finish logging in.",
-            reuse_active_code=True,
-        )
-
-    return jsonify({"error": "Invalid email/username or password."}), 401
-
-
-@app.route("/api/auth/verify", methods=["POST"])
-def api_verify_code():
-    """Step 2: check the emailed code and, if it is right, log the user in."""
-    user, purpose = _get_pending_auth()
-    if user is None:
-        return jsonify({
-            "error": "Your sign-in timed out. Please start again.",
-            "restart": True,
-        }), 401
-
-    data = request.get_json(silent=True) or {}
-    status, attempts_left = twofactor.check_code(user, purpose, data.get("code"))
-
-    if status == "ok":
-        if not user.email_verified:
-            user.email_verified = True  # they just proved they can read this inbox
-            db.session.commit()
         session.clear()
         session["user_id"] = user.id
         session["username"] = user.username
         return jsonify({
-            "message": "Verified! You're logged in.",
-            "user": {"id": user.id, "username": user.username, "email": user.email},
-            "redirect": "household.html" if purpose == "register" else "dashboard.html",
+            "message": "Login successful!",
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+            },
         }), 200
 
-    if status == "invalid":
-        plural = "" if attempts_left == 1 else "s"
-        return jsonify({
-            "error": f"That code isn't right. You have {attempts_left} attempt{plural} left.",
-            "attempts_left": attempts_left,
-        }), 400
-    if status == "malformed":
-        return jsonify({"error": f"Enter the {twofactor.CODE_LENGTH}-digit code from your email."}), 400
-    if status == "locked":
-        return jsonify({
-            "error": "Too many wrong attempts. Request a new code to try again.",
-            "needs_new_code": True,
-        }), 429
-    if status == "expired":
-        return jsonify({"error": "That code has expired. Request a new one.", "needs_new_code": True}), 400
-    return jsonify({"error": "There is no active code. Request a new one.", "needs_new_code": True}), 400
-
-
-@app.route("/api/auth/resend", methods=["POST"])
-def api_resend_code():
-    """Email a fresh code to someone who is part-way through signing in."""
-    user, purpose = _get_pending_auth()
-    if user is None:
-        return jsonify({
-            "error": "Your sign-in timed out. Please start again.",
-            "restart": True,
-        }), 401
-    return _send_code_response(user, purpose, 200, "A new code is on its way.")
+    return jsonify({"error": "Invalid email/username or password."}), 401
 
 
 @app.route("/api/auth/logout", methods=["POST"])
