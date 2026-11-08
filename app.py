@@ -754,11 +754,57 @@ def api_dashboard():
 @app.route("/api/admin/dashboard", methods=["GET"])
 @admin_required
 def api_admin_dashboard():
-    """Return the total number of users plus each user's username and email."""
-    users = User.query.order_by(User.id).all()
+    """Return admin overview counts, municipality totals and user accounts."""
+
+    users = User.query.order_by(User.created_at.desc()).all()
+
+    municipality_rows = (
+        db.session.query(
+            Household.municipality,
+            db.func.count(Household.id)
+        )
+        .group_by(Household.municipality)
+        .order_by(db.func.count(Household.id).desc())
+        .all()
+    )
+
+    municipalities = []
+
+    for municipality, count in municipality_rows:
+        municipalities.append({
+            "municipality": municipality or "Not specified",
+            "households": count
+        })
+
+    user_data = []
+
+    for user in users:
+        household = user.household
+
+        user_data.append({
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "created_at": (
+                user.created_at.isoformat()
+                if user.created_at else None
+            ),
+            "municipality": (
+                household.municipality
+                if household and household.municipality
+                else "Not specified"
+            )
+        })
+
     return jsonify({
-        "total_users": len(users),
-        "users": [{"username": user.username, "email": user.email} for user in users],
+        "counts": {
+            "total_users": User.query.count(),
+            "total_households": Household.query.count(),
+            "total_appliances": Appliance.query.count(),
+            "total_bills": BillRecord.query.count()
+        },
+        "municipalities": municipalities,
+        "users": user_data
     }), 200
 
 
