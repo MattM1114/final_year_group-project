@@ -63,21 +63,10 @@ function drawBarChart(bars) {
 async function initialiseHistoryPage() {
     const content = document.querySelector("#historyContent");
     let data;
-
     try {
         data = await loadEyeWattDataFromDatabase();
     } catch (error) {
-        content.innerHTML = `
-            <div class="card panel">
-                <p class="form-error">${String(error.message).replace(/[&<>"']/g, ch => ({
-                    "&": "&amp;",
-                    "<": "&lt;",
-                    ">": "&gt;",
-                    '"': "&quot;",
-                    "'": "&#39;"
-                }[ch]))}</p>
-            </div>
-        `;
+        content.innerHTML = `<div class="card panel"><p class="form-error">${String(error.message).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}</p></div>`;
         return;
     }
 
@@ -156,9 +145,8 @@ async function initialiseHistoryPage() {
         <div class="card panel">
             <h2>Your data</h2>
             <p class="panel-note">
-                Your household records, weekly usage and bills are retrieved
-                from your EyeWatt account database. They remain available
-                when you sign in again.
+                Your household records, weekly usage and bills are retrieved from your EyeWatt account database.
+                They remain available when you sign in again.
             </p>
         </div>
     `;
