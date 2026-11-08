@@ -1,48 +1,128 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin Dashboard | EyeWatt</title><link rel="stylesheet" href="css/main.css"><link rel="stylesheet" href="css/setup.css"></head>
-<body data-page="admin"><header id="mainHeader"></header><main class="page">
-<div class="page-heading"><div><p class="eyebrow">ADMINISTRATION</p><h1>Admin Dashboard</h1><p>View registered EyeWatt accounts and the data they have saved.</p></div><a href="dashboard.html" class="btn btn-secondary small">← Back to Dashboard</a></div>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin Dashboard | EyeWatt</title>
 
-<p id="adminError" class="form-error" aria-live="polite"></p>
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/setup.css">
+</head>
 
-<!-- Your own data (the currently logged-in admin) -->
-<section class="card" id="myDataCard" style="padding:1.5rem; margin-bottom:1.5rem; display:none">
-  <h2>Your data (as admin)</h2>
-  <p class="panel-note">Everything you have saved to the database under this account.</p>
-  <div id="myData"></div>
-</section>
+<body data-page="admin">
 
-<!-- All users summary -->
-<section class="card" style="padding:1.5rem">
-  <h2>Total users: <span id="totalUsers">—</span></h2>
+    <header id="mainHeader"></header>
 
-  <div style="overflow-x:auto">
-    <table style="width:100%; text-align:left; border-collapse:collapse">
-      <thead>
-        <tr>
-          <th>Username</th>
-          <th>Email</th>
-          <th>Household</th>
-          <th>Municipality</th>
-          <th>Tariff (R/kWh)</th>
-          <th>Budget (R)</th>
-          <th>Appliances</th>
-          <th>Bills</th>
-          <th>Weekly logs</th>
-          <th>Registered</th>
-        </tr>
-      </thead>
-      <tbody id="userRows"></tbody>
-    </table>
-  </div>
-</section>
+    <main class="page">
 
-<!-- All users appliance details -->
-<section class="card" style="padding:1.5rem; margin-top:1.5rem">
-  <h2>All users — appliance details</h2>
-  <p class="panel-note">Expand a user to see the appliances they have saved.</p>
-  <div id="userDetails"></div>
-</section>
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">ADMINISTRATION</p>
+                <h1>Admin Dashboard</h1>
+                <p>Monitor EyeWatt users and household registrations.</p>
+            </div>
 
-</main><script src="js/common.js"></script><script src="js/admin.js"></script></body></html>
+            <a href="dashboard.html" class="btn btn-secondary small">
+                ← Back to Dashboard
+            </a>
+        </div>
+
+        <p id="adminError" class="form-error" aria-live="polite"></p>
+
+        <!-- Overview counts -->
+        <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
+            <h2>System Overview</h2>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:1rem">
+
+                <div class="card" style="padding:1rem">
+                    <p>Total Users</p>
+                    <h2 id="totalUsers">—</h2>
+                </div>
+
+                <div class="card" style="padding:1rem">
+                    <p>Total Households</p>
+                    <h2 id="totalHouseholds">—</h2>
+                </div>
+
+                <div class="card" style="padding:1rem">
+                    <p>Total Appliances</p>
+                    <h2 id="totalAppliances">—</h2>
+                </div>
+
+                <div class="card" style="padding:1rem">
+                    <p>Total Bill Records</p>
+                    <h2 id="totalBills">—</h2>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Municipality overview -->
+        <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
+            <h2>Municipality Overview</h2>
+
+            <p class="panel-note">
+                Number of registered households in each municipality.
+            </p>
+
+            <div style="overflow-x:auto">
+                <table style="width:100%; text-align:left; border-collapse:collapse">
+                    <thead>
+                        <tr>
+                            <th>Municipality</th>
+                            <th>Registered Households</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="municipalityRows">
+                        <tr>
+                            <td colspan="2">Loading municipality data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- User management -->
+        <section class="card" style="padding:1.5rem">
+            <h2>User Management</h2>
+
+            <p class="panel-note">
+                View registered EyeWatt accounts and their municipality.
+            </p>
+
+            <input
+                type="search"
+                id="userSearch"
+                placeholder="Search by username, email or municipality..."
+                style="width:100%; max-width:450px; margin-bottom:1rem"
+            >
+
+            <div style="overflow-x:auto">
+                <table style="width:100%; text-align:left; border-collapse:collapse">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Email</th>
+                            <th>Municipality</th>
+                            <th>Registration Date</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="userRows">
+                        <tr>
+                            <td colspan="4">Loading users...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script src="js/common.js"></script>
+    <script src="js/admin.js"></script>
+
+</body>
+</html>
