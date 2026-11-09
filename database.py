@@ -10,6 +10,7 @@ This file defines the data that the Flask application stores:
 - WeeklyLog: weekly observations and unusual-week flags.
 - BillRecord: actual billing history, ready for later household forecasting.
 - PredictionRecord: saved prediction metadata and results.
+- AuthCode: one-time email codes for two-factor login and email verification.
 
 Important:
 - Passwords are never stored as plain text.
@@ -47,6 +48,10 @@ class User(db.Model):
     # Store a secure one-way hash, never the user's original password.
     password_hash = db.Column(db.String(255), nullable=False)
 
+    # False until the owner proves they can read this inbox by typing the
+    # one-time code we email them. A successful two-factor login also sets it.
+    email_verified = db.Column(db.Boolean, nullable=False, default=False)
+
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     # One user has one primary household in the current application design.
@@ -80,6 +85,11 @@ class User(db.Model):
         cascade="all, delete-orphan",
         order_by="PredictionRecord.created_at",
     )
+    auth_codes = db.relationship(
+        "AuthCode",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def set_password(self, password):
         """Hash and save a password supplied during registration."""
@@ -101,6 +111,7 @@ class User(db.Model):
             "id": self.id,
             "username": self.username,
             "email": self.email,
+            "email_verified": bool(self.email_verified),
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 
@@ -431,6 +442,34 @@ class PredictionRecord(db.Model):
         }
 
 
+class AuthCode(db.Model):
+    """
+    A one-time code emailed to a user (two-factor login or email verification).
+
+    Only an HMAC hash of the code is stored, never the code itself. A code is
+    used up (consumed_at is set) as soon as it is entered correctly, expires
+    after a few minutes, and is burned after too many wrong guesses.
+    """
+
+    __tablename__ = "auth_codes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    purpose = db.Column(db.String(20), nullable=False)  # "login" or "register"
+    code_hash = db.Column(db.String(64), nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    consumed_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    user = db.relationship("User", back_populates="auth_codes")
+
+
 def init_db(app):
     """
     Attach SQLAlchemy to the Flask app and create tables that do not exist yet.
@@ -459,6 +498,10 @@ def init_db(app):
 
             inspector = inspect(db.engine)
             migrations = {
+                "users": {
+                    # Existing accounts start unverified; their next login code verifies them.
+                    "email_verified": "BOOLEAN NOT NULL DEFAULT 0",
+                },
                 "households": {
                     "occupants": "INTEGER DEFAULT 3",
                     "property_type": "VARCHAR(60) DEFAULT 'House'",
