@@ -1,128 +1,173 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin Dashboard | EyeWatt</title>
-
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/setup.css">
 </head>
 
 <body data-page="admin">
 
-    <header id="mainHeader"></header>
+<header id="mainHeader"></header>
 
-    <main class="page">
+<main class="page">
 
-        <div class="page-heading">
-            <div>
-                <p class="eyebrow">ADMINISTRATION</p>
-                <h1>Admin Dashboard</h1>
-                <p>Monitor EyeWatt users and household registrations.</p>
-            </div>
-
-            <a href="dashboard.html" class="btn btn-secondary small">
-                ← Back to Dashboard
-            </a>
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">ADMINISTRATION</p>
+            <h1>Admin Dashboard</h1>
+            <p>Monitor registered accounts and EyeWatt system activity.</p>
         </div>
+        <a href="dashboard.html" class="btn btn-secondary small">
+            ← Back to Dashboard
+        </a>
+    </div>
 
-        <p id="adminError" class="form-error" aria-live="polite"></p>
+    <p id="adminError" class="form-error" aria-live="polite"></p>
 
-        <!-- Overview counts -->
-        <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
-            <h2>System Overview</h2>
+    <!-- SYSTEM OVERVIEW -->
+    <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
+        <h2>System Overview</h2>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:1rem">
-
-                <div class="card" style="padding:1rem">
-                    <p>Total Users</p>
-                    <h2 id="totalUsers">—</h2>
-                </div>
-
-                <div class="card" style="padding:1rem">
-                    <p>Total Households</p>
-                    <h2 id="totalHouseholds">—</h2>
-                </div>
-
-                <div class="card" style="padding:1rem">
-                    <p>Total Appliances</p>
-                    <h2 id="totalAppliances">—</h2>
-                </div>
-
-                <div class="card" style="padding:1rem">
-                    <p>Total Bill Records</p>
-                    <h2 id="totalBills">—</h2>
-                </div>
-
+        <div class="admin-overview-grid">
+            <div class="admin-stat">
+                <small>Total Users</small>
+                <strong id="totalUsers">—</strong>
             </div>
-        </section>
 
-        <!-- Municipality overview -->
-        <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
-            <h2>Municipality Overview</h2>
-
-            <p class="panel-note">
-                Number of registered households in each municipality.
-            </p>
-
-            <div style="overflow-x:auto">
-                <table style="width:100%; text-align:left; border-collapse:collapse">
-                    <thead>
-                        <tr>
-                            <th>Municipality</th>
-                            <th>Registered Households</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="municipalityRows">
-                        <tr>
-                            <td colspan="2">Loading municipality data...</td>
-                        </tr>
-                    </tbody>
-                </table>
+            <div class="admin-stat">
+                <small>Households</small>
+                <strong id="totalHouseholds">—</strong>
             </div>
-        </section>
 
-        <!-- User management -->
-        <section class="card" style="padding:1.5rem">
-            <h2>User Management</h2>
-
-            <p class="panel-note">
-                View registered EyeWatt accounts and their municipality.
-            </p>
-
-            <input
-                type="search"
-                id="userSearch"
-                placeholder="Search by username, email or municipality..."
-                style="width:100%; max-width:450px; margin-bottom:1rem"
-            >
-
-            <div style="overflow-x:auto">
-                <table style="width:100%; text-align:left; border-collapse:collapse">
-                    <thead>
-                        <tr>
-                            <th>Username</th>
-                            <th>Email</th>
-                            <th>Municipality</th>
-                            <th>Registration Date</th>
-                        </tr>
-                    </thead>
-
-                    <tbody id="userRows">
-                        <tr>
-                            <td colspan="4">Loading users...</td>
-                        </tr>
-                    </tbody>
-                </table>
+            <div class="admin-stat">
+                <small>Appliances</small>
+                <strong id="totalAppliances">—</strong>
             </div>
-        </section>
 
-    </main>
+            <div class="admin-stat">
+                <small>Electricity Bills</small>
+                <strong id="totalBills">—</strong>
+            </div>
 
-    <script src="js/common.js"></script>
-    <script src="js/admin.js"></script>
+            <div class="admin-stat">
+                <small>Weekly Logs</small>
+                <strong id="totalWeeklyLogs">—</strong>
+            </div>
+
+            <div class="admin-stat">
+                <small>Saved Predictions</small>
+                <strong id="totalPredictions">—</strong>
+            </div>
+        </div>
+    </section>
+
+    <!-- MUNICIPALITY MONITORING -->
+    <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
+        <h2>Municipality Monitoring</h2>
+        <p class="panel-note">
+            Household registrations and electricity information grouped
+            according to users' selected municipalities.
+        </p>
+
+        <div style="overflow-x:auto">
+            <table style="width:100%; text-align:left; border-collapse:collapse">
+                <thead>
+                    <tr>
+                        <th>Municipality</th>
+                        <th>Households</th>
+                        <th>Average Budget</th>
+                        <th>Average Tariff</th>
+                        <th>Recorded kWh</th>
+                        <th>Recorded Bill Cost</th>
+                    </tr>
+                </thead>
+                <tbody id="municipalityRows">
+                    <tr>
+                        <td colspan="6">Loading municipality information...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- APPLIANCE STATISTICS -->
+    <section class="card" style="padding:1.5rem; margin-bottom:1.5rem">
+        <h2>Appliance Statistics</h2>
+        <p class="panel-note">
+            Number of appliances registered under each category.
+        </p>
+
+        <div id="applianceStatistics">
+            Loading appliance statistics...
+        </div>
+    </section>
+
+    <!-- ADMIN'S OWN DATA -->
+    <section class="card" id="myDataCard"
+             style="padding:1.5rem; margin-bottom:1.5rem; display:none">
+        <h2>Your Data (as Admin)</h2>
+        <p class="panel-note">
+            Everything you have saved to the database under this account.
+        </p>
+        <div id="myData"></div>
+    </section>
+
+    <!-- USER MANAGEMENT -->
+    <section class="card" style="padding:1.5rem">
+        <h2>User Management</h2>
+        <p class="panel-note">
+            View registered accounts and their household information.
+        </p>
+
+        <input
+            type="search"
+            id="userSearch"
+            placeholder="Search by username, email or municipality..."
+            aria-label="Search users"
+            style="width:100%; max-width:450px; margin-bottom:1rem"
+        >
+
+        <div style="overflow-x:auto">
+            <table style="width:100%; text-align:left; border-collapse:collapse">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Household</th>
+                        <th>Municipality</th>
+                        <th>Tariff (R/kWh)</th>
+                        <th>Budget (R)</th>
+                        <th>Appliances</th>
+                        <th>Bills</th>
+                        <th>Weekly Logs</th>
+                        <th>Registered</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="userRows"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- INDIVIDUAL USER RECORDS -->
+    <section class="card" style="padding:1.5rem; margin-top:1.5rem">
+        <h2>Individual User Records</h2>
+        <p class="panel-note">
+            Expand an account to view its saved appliances, bills,
+            weekly logs and predictions.
+        </p>
+
+        <div id="userDetails"></div>
+    </section>
+
+</main>
+
+<script src="js/common.js"></script>
+<script src="js/admin.js"></script>
 
 </body>
 </html>

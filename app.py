@@ -19,12 +19,15 @@ bill-history records and a suitable bill database model.
 import json
 import os
 import re
+import time
 from datetime import date
 from functools import wraps
 from pathlib import Path
 
 from flask import Flask, request, jsonify, session, redirect, url_for, send_from_directory
 from flask_cors import CORS
+from sqlalchemy import func
+import twofactor
 
 from database import db, init_db, User, Household, Appliance, WeeklyLog, BillRecord, PredictionRecord
 from calculations import (
@@ -48,8 +51,9 @@ app.config.update(
     SECRET_KEY=os.environ.get("SECRET_KEY", "dev-capstone-secret-key-2026"),
     SQLALCHEMY_DATABASE_URI="sqlite:///household_energy.db",
     SQLALCHEMY_TRACK_MODIFICATIONS=False,
-    SESSION_COOKIE_HTTPONLY=True,   # JS can't read the session cookie (helps against XSS)
-    SESSION_COOKIE_SAMESITE="Lax",  # fine as long as Flask serves the front end itself
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False
 )
 
 if app.config["SECRET_KEY"] == "dev-capstone-secret-key-2026":
@@ -271,166 +275,503 @@ def api_guest_calculate():
     }), 200
 
 
-# --- Accounts (FR2) --------------------------------------------------
+#
+
+# --- Accounts (FR2) with two-factor authentication -------------------
+
+EMAIL_PATTERN = re.compile(
+    r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$"
+)
+
+PENDING_AUTH_MAX_AGE_SECONDS = 15 * 60
+
+
+def _start_pending_auth(user, purpose):
+    """Store the user who is waiting to verify their email code."""
+    session.clear()
+    session["pending_auth"] = {
+        "user_id": user.id,
+        "purpose": purpose,
+        "started": int(time.time()),
+    }
+
+
+def _get_pending_auth():
+    """Retrieve the user waiting for verification."""
+    pending = session.get("pending_auth")
+
+    if not isinstance(pending, dict):
+        return None, None
+
+    if time.time() - int(pending.get("started", 0)) > PENDING_AUTH_MAX_AGE_SECONDS:
+        session.pop("pending_auth", None)
+        return None, None
+
+    if pending.get("purpose") not in twofactor.PURPOSES:
+        return None, None
+
+    user = db.session.get(User, pending.get("user_id"))
+
+    if user is None:
+        return None, None
+
+    return user, pending["purpose"]
+
+
+def _code_reply(user, purpose, message, delivery, resend_after, **extra):
+    return {
+        "message": message,
+        "code_required": True,
+        "purpose": purpose,
+        "email": twofactor.mask_email(user.email),
+        "delivery": delivery,
+        "code_length": twofactor.CODE_LENGTH,
+        "expires_in_minutes": twofactor.CODE_LIFETIME_MINUTES,
+        "resend_after": resend_after,
+        **extra,
+    }
+
+
+def _send_code_response(user, purpose, status_code, message,
+                        reuse_active_code=False):
+    """Issue and send a verification code."""
+    issued = twofactor.issue_code(user, purpose)
+
+    if issued.error:
+        if reuse_active_code and issued.already_sent:
+            return jsonify(_code_reply(
+                user,
+                purpose,
+                "A code was already sent. Please enter it or wait before requesting another.",
+                twofactor.delivery_mode(),
+                issued.retry_after,
+                already_sent=True,
+            )), 200
+
+        return jsonify({
+            "error": issued.error,
+            "retry_after": issued.retry_after
+        }), 429
+
+    try:
+        delivery = twofactor.send_code_email(
+            user.email,
+            issued.code,
+            purpose
+        )
+    except twofactor.EmailDeliveryError:
+        db.session.delete(issued.row)
+        db.session.commit()
+
+        return jsonify({
+            "error": "We couldn't send the verification code. Please try again."
+        }), 502
+
+    return jsonify(_code_reply(
+        user,
+        purpose,
+        message,
+        delivery,
+        twofactor.RESEND_COOLDOWN_SECONDS,
+    )), status_code
+
+
+@app.route("/api/auth/email-available", methods=["GET"])
+def api_email_available():
+    email = (request.args.get("email") or "").strip().lower()
+
+    if not EMAIL_PATTERN.fullmatch(email):
+        return jsonify({
+            "valid": False,
+            "available": False,
+            "message": "Please enter a valid email address."
+        }), 200
+
+    existing = User.query.filter(
+        func.lower(User.email) == email
+    ).first()
+
+    taken = bool(existing and existing.email_verified)
+
+    return jsonify({
+        "valid": True,
+        "available": not taken,
+        "message": (
+            "An account with this email already exists. Please log in."
+            if taken else ""
+        )
+    }), 200
+
 
 @app.route("/api/auth/register", methods=["POST"])
 def api_register():
-    """Create an account and sign the new user in immediately.
-
-    The existing frontend asks for a full name, email and password, but it does
-    not have a separate username field. Therefore the username is generated
-    from the email address when one is not supplied by an API caller.
-    """
+    """Register an account and require email verification."""
     data = request.get_json(silent=True) or {}
+
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
     full_name = (data.get("full_name") or data.get("name") or "").strip()
     requested_username = (data.get("username") or "").strip()
+
     if not email or not password:
         return jsonify({"error": "Email and password are required."}), 400
+
+    if not EMAIL_PATTERN.fullmatch(email):
+        return jsonify({"error": "Please enter a valid email address."}), 400
+
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
-    email_pattern = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"
-    if not re.fullmatch(email_pattern, email):
-        return jsonify({
-        "error": "Please enter a valid email address, for example name@gmail.com."
-    }), 400
-   
-    # Do not allow the same email address with different capitalisation.
-    existing_email = User.query.filter(User.email.ilike(email)).first()
-    if existing_email:
-        return jsonify({"error": "An account with this email already exists. Please log in."}), 409
 
-    # The frontend has no username field. Generate a unique username from the
-    # email's local part, adding a number only when that name is already used.
+    existing = User.query.filter(
+        func.lower(User.email) == email
+    ).first()
+
+    if existing:
+        if existing.email_verified:
+            return jsonify({
+                "error": "An account with this email already exists. Please log in."
+            }), 409
+
+        if not existing.check_password(password):
+            return jsonify({
+                "error": "An unverified account already exists with this email. Use its original password."
+            }), 409
+
+        _start_pending_auth(existing, "register")
+
+        return _send_code_response(
+            existing,
+            "register",
+            200,
+            "Please verify your email address.",
+            reuse_active_code=True,
+        )
+
     if requested_username:
         username = requested_username
-        existing_username = User.query.filter(User.username.ilike(username)).first()
-        if existing_username:
+
+        if User.query.filter(
+            func.lower(User.username) == username.lower()
+        ).first():
             return jsonify({"error": "That username is already taken."}), 409
+
     else:
-        base_username = email.split("@", 1)[0].strip().lower()
-        base_username = re.sub(r"[^a-z0-9_.-]+", ".", base_username).strip("._-")
+        base_username = email.split("@", 1)[0]
+        base_username = re.sub(
+            r"[^a-z0-9_.-]+", ".", base_username.lower()
+        ).strip("._-")
+
         if not base_username:
             base_username = "user"
+
         username = base_username
         suffix = 2
-        while User.query.filter(User.username.ilike(username)).first():
+
+        while User.query.filter(
+            func.lower(User.username) == username.lower()
+        ).first():
             username = f"{base_username}{suffix}"
             suffix += 1
 
     try:
-        user = User(username=username, email=email)
-        user.set_password(password)
-        db.session.add(user)
-        db.session.flush()  # Obtain the user ID before creating the household.
-
-        # A household is created at registration so later setup pages can save
-        # preferences without creating duplicate households.
-        household_name = f"{full_name}'s Home" if full_name else f"{username}'s Home"
-        db.session.add(
-            Household(
-                user_id=user.id,
-                name=household_name,
-                tariff_rate=DEFAULT_TARIFF_RATE,
-            )
+        user = User(
+            username=username,
+            email=email,
+            email_verified=False
         )
+
+        user.set_password(password)
+
+        db.session.add(user)
+        db.session.flush()
+
+        household_name = (
+            f"{full_name}'s Home"
+            if full_name else f"{username}'s Home"
+        )
+
+        household = Household(
+            user_id=user.id,
+            name=household_name,
+            tariff_rate=DEFAULT_TARIFF_RATE,
+        )
+
+        db.session.add(household)
         db.session.commit()
 
-        # Registration must establish the same Flask session as login. Without
-        # this, /household.html and /appliances.html redirect straight to login.
-        session.clear()
-        session["user_id"] = user.id
-        session["username"] = user.username
+        _start_pending_auth(user, "register")
 
-        return jsonify({
-            "message": "Registration successful!",
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-            },
-        }), 201
+        return _send_code_response(
+            user,
+            "register",
+            201,
+            "Account created. Please verify your email address.",
+        )
+
     except Exception:
         db.session.rollback()
+        session.clear()
         app.logger.exception("Registration failed")
-        return jsonify({"error": "Registration failed. Please try again."}), 500
+
+        return jsonify({
+            "error": "Registration failed. Please try again."
+        }), 500
 
 
 @app.route("/api/auth/login", methods=["POST"])
 def api_login():
-    """Sign in by email or username and create a server-side session cookie."""
+    """Log in using email and password only."""
     data = request.get_json(silent=True) or {}
-    identifier = (data.get("email") or data.get("username") or "").strip()
+
+    email = (data.get("email") or "").strip()
     password = data.get("password") or ""
 
-    if not identifier or not password:
-        return jsonify({"error": "Email/username and password are required."}), 400
+    if not email or not password:
+        return jsonify({
+            "error": "Email and password are required."
+        }), 400
 
-    # The HTML login form asks for an email, while older API clients may send
-    # a username. Supporting both keeps the frontend and existing API compatible.
     user = User.query.filter(
-        (User.email.ilike(identifier)) | (User.username.ilike(identifier))
+        func.lower(User.email) == email.lower()
     ).first()
 
-    if user and user.check_password(password):
-        session.clear()
-        session["user_id"] = user.id
-        session["username"] = user.username
+    if not user or not user.check_password(password):
         return jsonify({
-            "message": "Login successful!",
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-            },
+            "error": "Invalid email or password."
+        }), 401
+
+    if not user.email_verified:
+        return jsonify({
+            "error": "Please verify your email address before logging in."
+        }), 403
+
+    # Log the user in immediately. No login verification code.
+    session.clear()
+    session["user_id"] = user.id
+    session["username"] = user.username
+
+    return jsonify({
+        "success": True,
+        "message": "Login successful!",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email
+        }
+    }), 200
+
+
+
+@app.route("/api/auth/verify", methods=["POST"])
+def api_verify():
+    """Verify the code before creating the login session."""
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code") or "").strip()
+
+    if not code:
+        return jsonify({
+            "error": "Please enter your verification code."
+        }), 400
+
+    user, purpose = _get_pending_auth()
+
+    if not user:
+        return jsonify({
+            "error": "Your verification session has expired. Please start again."
+        }), 401
+
+    if len(code) != twofactor.CODE_LENGTH or not code.isdigit():
+        return jsonify({
+            "error": "Enter a valid verification code."
+        }), 400
+
+    # Check the code ONLY ONCE.
+    status, attempts_left = twofactor.check_code(user, purpose, code)
+
+    if status != "ok":
+        return jsonify({
+            "error": "The verification code is incorrect, expired or locked.",
+            "attempts_left": attempts_left
+        }), 400
+
+    if purpose == "register":
+        user.email_verified = True
+        db.session.commit()
+
+    session.clear()
+    session["user_id"] = user.id
+    session["username"] = user.username
+
+    return jsonify({
+        "success": True,
+        "message": (
+            "Email verified and account created successfully."
+            if purpose == "register"
+            else "Login successful!"
+        ),
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+        }
+    }), 200
+
+@app.route("/api/auth/forgot-password", methods=["POST"])
+def api_forgot_password():
+    """Send a password-reset code to a registered email address."""
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip()
+
+    if not email:
+        return jsonify({"error": "Please enter your email address."}), 400
+
+    user = User.query.filter(
+        func.lower(User.email) == email.lower()
+    ).first()
+
+    # Do not reveal whether an email address has an account.
+    if not user or not user.email_verified:
+        return jsonify({
+            "success": True,
+            "message": "If that email is registered, a reset code will be sent."
         }), 200
 
-    return jsonify({"error": "Invalid email/username or password."}), 401
+    return _send_code_response(
+        user,
+        "reset",
+        200,
+        "A password-reset code has been sent to your email.",
+        reuse_active_code=True,
+    )
 
 
-@app.route("/api/auth/logout", methods=["POST"])
-def api_logout():
-    session.clear()
-    return jsonify({"message": "Logged out successfully."}), 200
+@app.route("/api/auth/reset-password", methods=["POST"])
+def api_reset_password():
+    """Verify a reset code and save the new password."""
+    data = request.get_json(silent=True) or {}
+
+    email = (data.get("email") or "").strip()
+    code = str(data.get("code") or "").strip()
+    new_password = data.get("new_password") or ""
+    confirm_password = data.get("confirm_password") or ""
+
+    if not email or not code or not new_password or not confirm_password:
+        return jsonify({"error": "Please complete all fields."}), 400
+
+    if new_password != confirm_password:
+        return jsonify({"error": "Your passwords do not match."}), 400
+
+    if len(new_password) < 8:
+        return jsonify({
+            "error": "Your new password must contain at least 8 characters."
+        }), 400
+
+    user = User.query.filter(
+        func.lower(User.email) == email.lower()
+    ).first()
+
+    if not user or not user.email_verified:
+        return jsonify({"error": "Invalid or expired reset code."}), 400
+
+    if len(code) != twofactor.CODE_LENGTH or not code.isdigit():
+        return jsonify({"error": "Enter a valid six-digit code."}), 400
+
+    status, attempts_left = twofactor.check_code(user, "reset", code)
+
+    if status != "ok":
+        return jsonify({
+            "error": "The reset code is incorrect, expired or locked.",
+            "attempts_left": attempts_left
+        }), 400
+
+    try:
+        user.set_password(new_password)
+        db.session.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Your password has been reset. You can now log in."
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Password reset failed")
+
+        return jsonify({
+            "error": "Could not reset your password. Please try again."
+        }), 500
+
+
 
 @app.route("/api/auth/delete-account", methods=["DELETE"])
 @login_required
 def api_delete_account():
-    """Permanently delete the logged-in user's account and associated data."""
-
+    """Permanently delete the signed-in user's account and associated data."""
     data = request.get_json(silent=True) or {}
     password = data.get("password") or ""
 
-    user = db.session.get(User, session["user_id"])
+    user = User.query.get(session["user_id"])
 
     if not user:
         session.clear()
-        return jsonify({"error": "Account not found. Please log in again."}), 404
+        return jsonify({"error": "User account not found."}), 404
 
-    # Require the current password before permanent deletion.
     if not user.check_password(password):
-        return jsonify({"error": "Incorrect password. Account was not deleted."}), 401
+        return jsonify({"error": "Incorrect password."}), 401
 
     try:
-        # SQLAlchemy cascades deletion to this user's related records.
+        # Remove authentication codes belonging to this user.
+        from database import AuthCode
+        AuthCode.query.filter_by(user_id=user.id).delete(
+            synchronize_session=False
+        )
+
+        # Delete the user. Existing ORM relationships handle
+        # their household, appliances, logs, bills and predictions.
         db.session.delete(user)
         db.session.commit()
 
-        # End the user's login session.
         session.clear()
 
         return jsonify({
-            "message": "Your account and all associated data have been permanently deleted."
+            "success": True,
+            "message": "Your account and associated data have been deleted."
         }), 200
 
     except Exception:
         db.session.rollback()
         app.logger.exception("Account deletion failed")
+
         return jsonify({
             "error": "Account deletion failed. Please try again."
         }), 500
 
+
+@app.route("/api/auth/resend", methods=["POST"])
+def api_resend_code():
+    """Resend the verification code for the pending authentication."""
+    user, purpose = _get_pending_auth()
+
+    if not user:
+        return jsonify({
+            "error": "Your verification session has expired. Please start again."
+        }), 401
+
+    return _send_code_response(
+        user,
+        purpose,
+        200,
+        "A new verification code has been sent.",
+    )
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+
+    return jsonify({
+        "message": "Logged out successfully."
+    }), 200
 
 
 # --- Household (FR3) --------------------------------------------------
@@ -751,35 +1092,120 @@ def api_dashboard():
 # Admin-only view of who has signed up: usernames, emails and the total count.
 # Passwords, ids, households and appliances are deliberately never included.
 
+
 @app.route("/api/admin/dashboard", methods=["GET"])
 @admin_required
 def api_admin_dashboard():
-    """Return admin overview counts, municipality totals and user accounts."""
+    """Return admin overview, municipality statistics and registered user details."""
 
     users = User.query.order_by(User.created_at.desc()).all()
+    households = Household.query.all()
+    appliances = Appliance.query.all()
+    bills = BillRecord.query.all()
+    weekly_logs = WeeklyLog.query.all()
+    predictions = PredictionRecord.query.all()
 
-    municipality_rows = (
-        db.session.query(
-            Household.municipality,
-            db.func.count(Household.id)
-        )
-        .group_by(Household.municipality)
-        .order_by(db.func.count(Household.id).desc())
-        .all()
-    )
+    # Municipality statistics
+    municipality_data = {}
+
+    for household in households:
+        name = (household.municipality or "").strip() or "Not specified"
+
+        if name not in municipality_data:
+            municipality_data[name] = {
+                "name": name,
+                "household_count": 0,
+                "total_budget": 0.0,
+                "budget_count": 0,
+                "total_tariff_rate": 0.0,
+                "tariff_count": 0,
+                "actual_kwh": 0.0,
+                "actual_cost": 0.0,
+                "bill_count": 0,
+            }
+
+        item = municipality_data[name]
+        item["household_count"] += 1
+
+        if household.budget is not None:
+            item["total_budget"] += float(household.budget)
+            item["budget_count"] += 1
+
+        if household.tariff_rate is not None:
+            item["total_tariff_rate"] += float(household.tariff_rate)
+            item["tariff_count"] += 1
+
+        user_bills = [
+            bill for bill in bills
+            if bill.user_id == household.user_id
+        ]
+
+        for bill in user_bills:
+            item["bill_count"] += 1
+
+            if bill.actual_kwh is not None:
+                item["actual_kwh"] += float(bill.actual_kwh)
+
+            if bill.actual_cost is not None:
+                item["actual_cost"] += float(bill.actual_cost)
 
     municipalities = []
 
-    for municipality, count in municipality_rows:
+    for item in municipality_data.values():
         municipalities.append({
-            "municipality": municipality or "Not specified",
-            "households": count
+            **item,
+            "total_budget": round(item["total_budget"], 2),
+            "average_budget": (
+                round(item["total_budget"] / item["budget_count"], 2)
+                if item["budget_count"] else None
+            ),
+            "average_tariff_rate": (
+                round(item["total_tariff_rate"] / item["tariff_count"], 4)
+                if item["tariff_count"] else None
+            ),
+            "actual_kwh": round(item["actual_kwh"], 2),
+            "actual_cost": round(item["actual_cost"], 2),
         })
 
+    municipalities.sort(
+        key=lambda item: item["household_count"],
+        reverse=True
+    )
+
+    # Appliance category statistics
+    appliance_categories = {}
+
+    for appliance in appliances:
+        category = (appliance.category or "Other").strip() or "Other"
+        appliance_categories[category] = (
+            appliance_categories.get(category, 0) + 1
+        )
+
+    category_statistics = [
+        {"category": name, "count": count}
+        for name, count in sorted(
+            appliance_categories.items(),
+            key=lambda item: item[1],
+            reverse=True
+        )
+    ]
+
+    # Detailed user information
     user_data = []
 
     for user in users:
         household = user.household
+
+        user_appliances = [
+            appliance.to_dict(
+                tariff_rate=household.tariff_rate if household else 3.00
+            )
+            for appliance in user.appliances
+        ]
+
+        user_bills = [bill.to_dict() for bill in user.bills]
+        user_weekly_logs = [log.to_dict() for log in user.weekly_logs]
+        user_predictions = [prediction.to_dict() for prediction in user.predictions]
 
         user_data.append({
             "id": user.id,
@@ -789,23 +1215,70 @@ def api_admin_dashboard():
                 user.created_at.isoformat()
                 if user.created_at else None
             ),
-            "municipality": (
-                household.municipality
-                if household and household.municipality
-                else "Not specified"
-            )
+            "is_current_user": user.id == session["user_id"],
+
+            "household": household.to_dict() if household else None,
+
+            "appliances": user_appliances,
+            "bills": user_bills,
+            "weekly_logs": user_weekly_logs,
+            "predictions": user_predictions,
+
+            "appliance_count": len(user_appliances),
+            "bill_count": len(user_bills),
+            "weekly_log_count": len(user_weekly_logs),
+            "prediction_count": len(user_predictions),
         })
 
     return jsonify({
-        "counts": {
-            "total_users": User.query.count(),
-            "total_households": Household.query.count(),
-            "total_appliances": Appliance.query.count(),
-            "total_bills": BillRecord.query.count()
-        },
+        "total_users": len(users),
+        "total_households": len(households),
+        "total_appliances": len(appliances),
+        "total_bills": len(bills),
+        "total_weekly_logs": len(weekly_logs),
+        "total_predictions": len(predictions),
+
+        "unusual_week_count": sum(
+            1 for log in weekly_logs if log.is_unusual_week
+        ),
+
         "municipalities": municipalities,
-        "users": user_data
+        "appliance_categories": category_statistics,
+        "users": user_data,
     }), 200
+
+@app.route("/api/admin/users/<int:user_id>", methods=["DELETE"])
+@admin_required
+def api_admin_delete_user(user_id):
+    """Allow an admin to delete a registered user and associated records."""
+
+    if user_id == session["user_id"]:
+        return jsonify({
+            "error": "You cannot delete your own administrator account."
+        }), 400
+
+    user = db.session.get(User, user_id)
+
+    if not user:
+        return jsonify({
+            "error": "User account not found."
+        }), 404
+
+    try:
+        db.session.delete(user)
+        db.session.commit()
+
+        return jsonify({
+            "message": "User account and associated records deleted successfully."
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+
+        return jsonify({
+            "error": "Could not delete the user account. Please try again."
+        }), 500
+
 
 
 # --- Personal household ML forecast ------------------------------------
